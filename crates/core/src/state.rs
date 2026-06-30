@@ -158,6 +158,12 @@ impl AppState {
         Action::Rebuild
     }
 
+    /// Définit le fichier HRIR `.wav` de spatialisation (`None` = aucun) : rebuild.
+    pub fn set_hrtf_file(&mut self, file: Option<String>) -> Action {
+        self.profile.playback.hrtf_file = file;
+        Action::Rebuild
+    }
+
     /// Remplace le profil actif (load_profile) : rebuild complet.
     pub fn set_profile(&mut self, profile: Profile) -> Action {
         self.profile = profile;

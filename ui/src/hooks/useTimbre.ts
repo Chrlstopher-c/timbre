@@ -110,9 +110,16 @@ export function useTimbre(): TimbreController {
     setProfile((prev) => ({ ...prev, mic: { ...prev.mic, noiseGateThreshold: threshold } }));
   }, []);
 
-  const selectHrtfFile = useCallback((file: string): void => {
-    setProfile((prev) => patchPlayback(prev, { hrtfFile: file }));
-  }, []);
+  const selectHrtfFile = useCallback(
+    (file: string): void => {
+      const next = patchPlayback(profileRef.current, { hrtfFile: file });
+      withRollback(next, async () => {
+        await api.setHrtfFile(file);
+        // Si HRTF est déjà actif, le daemon recharge la chaîne avec le nouveau HRIR.
+      });
+    },
+    [api, withRollback],
+  );
 
   const setPlaybackBands = useCallback((bands: EqBand[]): void => {
     setProfile((prev) => patchPlayback(prev, { eqBands: bands }));

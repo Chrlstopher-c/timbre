@@ -22,6 +22,7 @@ export interface PipeWireApi {
   setEqBand: (target: EqTarget, index: number, band: EqBand) => Promise<void>;
   setEqBands: (target: EqTarget, bands: EqBand[]) => Promise<void>;
   setCompressor: (settings: CompressorSettings) => Promise<void>;
+  setHrtfFile: (file: string | null) => Promise<void>;
   searchAutoeq: (query: string) => Promise<AutoEqHeadphone[]>;
   applyAutoeq: (headphone: string) => Promise<void>;
   listProfiles: () => Promise<string[]>;
@@ -42,6 +43,7 @@ export function usePipeWire(): PipeWireApi {
       setEqBand: (target, index, band) => client.invoke("set_eq_band", { target, index, band }),
       setEqBands: (target, bands) => client.invoke("set_eq_bands", { target, bands }),
       setCompressor: (settings) => client.invoke("set_compressor", { settings }),
+      setHrtfFile: (file) => client.invoke("set_hrtf_file", { file }),
       searchAutoeq: (query) => client.invoke("search_autoeq", { query }),
       applyAutoeq: (headphone) => client.invoke("apply_autoeq", { headphone }),
       listProfiles: () => client.invoke("list_profiles", undefined),

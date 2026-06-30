@@ -67,6 +67,11 @@ pub async fn set_compressor(app: AppHandle, settings: Value) -> Result<Value, St
 }
 
 #[tauri::command]
+pub async fn set_hrtf_file(app: AppHandle, file: Option<String>) -> Result<Value, String> {
+    send_request(&app, "set_hrtf_file", json!({ "file": file })).await
+}
+
+#[tauri::command]
 pub async fn search_autoeq(app: AppHandle, query: String) -> Result<Value, String> {
     send_request(&app, "search_autoeq", json!({ "query": query })).await
 }

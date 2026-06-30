@@ -8,10 +8,9 @@ interface HrirPreset {
   file: string;
 }
 
+// Le daemon résout les chemins relatifs sous son dossier `hrtf/`.
 const HRIR_PRESETS: HrirPreset[] = [
-  { label: "SADIE II — D1 (neutre)", file: "sadie/D1_48K_24bit.wav" },
-  { label: "SADIE II — H3 (large)", file: "sadie/H3_48K_24bit.wav" },
-  { label: "SADIE II — H10 (proche)", file: "sadie/H10_48K_24bit.wav" },
+  { label: "MIT KEMAR — binaural ±30°", file: "kemar_binaural.wav" },
 ];
 
 interface HRTFPanelProps {

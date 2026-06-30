@@ -90,6 +90,7 @@ export interface CommandMap {
   };
   set_eq_bands: { params: { target: EqTarget; bands: EqBand[] }; result: void };
   set_compressor: { params: { settings: CompressorSettings }; result: void };
+  set_hrtf_file: { params: { file: string | null }; result: void };
   search_autoeq: { params: { query: string }; result: AutoEqHeadphone[] };
   apply_autoeq: { params: { headphone: string }; result: void };
   list_profiles: { params: undefined; result: string[] };

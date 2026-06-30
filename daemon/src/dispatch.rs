@@ -30,6 +30,7 @@ async fn route(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> {
         "set_eq_band" => set_eq_band(req, shared).await,
         "set_eq_bands" => set_eq_bands(req, shared).await,
         "set_compressor" => set_compressor(req, shared).await,
+        "set_hrtf_file" => set_hrtf_file(req, shared).await,
         "search_autoeq" => search_autoeq(req).await,
         "apply_autoeq" => apply_autoeq(req, shared, tx).await,
         "load_profile" => load_profile(req, shared, tx).await,
@@ -153,6 +154,37 @@ async fn set_compressor(req: &Request, shared: &Shared) -> Result<Value> {
     let action = shared.state.lock().await.set_compressor(p.settings);
     exec::apply_action(shared, action).await?;
     Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
+struct HrtfFileParams {
+    /// Chemin du HRIR `.wav` ; absent/null = désactive la spatialisation.
+    #[serde(default)]
+    file: Option<String>,
+}
+
+async fn set_hrtf_file(req: &Request, shared: &Shared) -> Result<Value> {
+    let p: HrtfFileParams = param(req)?;
+    let resolved = p.file.map(|f| resolve_hrir_path(&f));
+    let action = shared.state.lock().await.set_hrtf_file(resolved);
+    exec::apply_action(shared, action).await?;
+    Ok(Value::Null)
+}
+
+/// Résout un HRIR : chemin absolu inchangé, sinon relatif au dossier `hrtf/` du
+/// daemon. On laisse le chemin tel quel si la résolution échoue (le convolver
+/// signalera l'absence au chargement).
+fn resolve_hrir_path(file: &str) -> String {
+    let path = std::path::Path::new(file);
+    if path.is_absolute() {
+        return file.to_string();
+    }
+    std::env::current_dir()
+        .map(|cwd| cwd.join("hrtf").join(file))
+        .ok()
+        .filter(|p| p.exists())
+        .and_then(|p| p.to_str().map(str::to_owned))
+        .unwrap_or_else(|| file.to_string())
 }
 
 #[derive(Deserialize)]
