@@ -71,6 +71,7 @@ impl AppState {
                 .on(FeatureKey::Compressor)
                 .then(|| pb.compressor.clone()),
             limiter: self.on(FeatureKey::Limiter) && pb.limiter_enabled,
+            output_target: self.device.clone(),
             lv2: Default::default(),
         }
     }
@@ -91,6 +92,13 @@ impl AppState {
     /// Active/désactive une feature : rebuild de la chaîne.
     pub fn set_toggle(&mut self, feature: FeatureKey, enabled: bool) -> Action {
         self.profile.toggles.insert(feature, enabled);
+        Action::Rebuild
+    }
+
+    /// Choisit le device matériel de sortie (`node.name`) : rebuild pour relier
+    /// la sortie traitée à ce device. `None` rétablit le suivi du sink par défaut.
+    pub fn set_device(&mut self, name: Option<String>) -> Action {
+        self.device = name;
         Action::Rebuild
     }
 

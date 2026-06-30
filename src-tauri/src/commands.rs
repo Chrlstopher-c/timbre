@@ -36,6 +36,11 @@ pub async fn set_toggle(app: AppHandle, feature: String, enabled: bool) -> Resul
 }
 
 #[tauri::command]
+pub async fn set_device(app: AppHandle, name: Option<String>) -> Result<Value, String> {
+    send_request(&app, "set_device", json!({ "name": name })).await
+}
+
+#[tauri::command]
 pub async fn set_master_gain(app: AppHandle, gain: f64) -> Result<Value, String> {
     send_request(&app, "set_master_gain", json!({ "gain": gain })).await
 }

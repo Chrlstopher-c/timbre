@@ -42,6 +42,14 @@ pub async fn rebuild_playback(shared: &Shared) -> Result<()> {
         let module = pipewire::load_filter_chain(&cfg.node_name, &cfg.args).await?;
         loaded.playback = Some(module);
     }
+    // Device ciblé : on lie explicitement la sortie traitée au matériel choisi.
+    let device = shared.state.lock().await.device.clone();
+    if let Some(dev) = device {
+        let output = format!("{SINK_NODE_NAME}.output");
+        if let Err(e) = pipewire::link_output_to_device(&output, &dev).await {
+            warn!(error = %e, "lien vers le device dégradé");
+        }
+    }
     let gain = shared.state.lock().await.profile.playback.master_gain;
     if let Err(e) = pipewire::set_node_volume(SINK_NODE_NAME, db_to_linear(gain)).await {
         warn!(error = %e, "application master gain dégradée");

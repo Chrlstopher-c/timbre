@@ -183,7 +183,18 @@ export function useTimbre(): TimbreController {
     [api],
   );
 
-  const selectDevice = useCallback((id: string): void => setSelectedDevice(id), []);
+  // La sélection route réellement la sortie de Timbre vers ce device (node.name).
+  const selectDevice = useCallback(
+    (name: string): void => {
+      const prev = selectedDevice;
+      setSelectedDevice(name);
+      api.setDevice(name).catch((err: unknown) => {
+        logger.error("sélection device — rollback", err);
+        setSelectedDevice(prev);
+      });
+    },
+    [api, selectedDevice],
+  );
 
   return {
     ready,
@@ -235,7 +246,7 @@ async function bootstrap(
     set.setDevices(devices);
     set.setProfileNames(names);
     const def = devices.find((d) => d.isDefault) ?? devices[0];
-    if (def) set.setSelectedDevice(def.id);
+    if (def) set.setSelectedDevice(def.name);
   } catch (err: unknown) {
     logger.error("bootstrap daemon", err);
   } finally {

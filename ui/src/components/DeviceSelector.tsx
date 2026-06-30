@@ -12,12 +12,12 @@ export function DeviceSelector({ devices, selected, onSelect }: DeviceSelectorPr
     <div className="flex flex-col gap-1.5">
       {devices.length === 0 && <p className="text-xs text-txt-mute">Aucun device détecté</p>}
       {devices.map((device) => {
-        const isActive = device.id === selected;
+        const isActive = device.name === selected;
         return (
           <button
             key={device.id}
             type="button"
-            onClick={() => onSelect(device.id)}
+            onClick={() => onSelect(device.name)}
             className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
               isActive
                 ? "border-accent/60 bg-accent-soft/40"

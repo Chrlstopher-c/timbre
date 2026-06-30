@@ -34,7 +34,7 @@ function delay(ms: number): Promise<void> {
 
 export class MockClient {
   private profile: Profile = createDefaultProfile();
-  private device = "built-in";
+  private device: string | null = "built-in";
   private readonly profiles = new Map<string, Profile>([["Default", createDefaultProfile()]]);
   private readonly listeners = new Set<ProgressListener>();
 
@@ -110,6 +110,8 @@ export class MockClient {
       const p = params as { feature: keyof Profile["toggles"]; enabled: boolean };
       this.profile.toggles[p.feature] = p.enabled;
       void this.runProgress(p.feature, ["préparation", "câblage du graphe", "activation"], 700);
+    } else if (cmd === "set_device") {
+      this.device = (params as { name: string | null }).name;
     } else if (cmd === "set_master_gain") {
       this.profile.playback.masterGain = (params as { gain: number }).gain;
     } else if (cmd === "set_compressor") {

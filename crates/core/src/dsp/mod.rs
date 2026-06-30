@@ -41,6 +41,8 @@ pub struct BuildOptions {
     pub compressor: Option<CompressorSettings>,
     /// Limiter LV2 (déjà filtré par disponibilité).
     pub limiter: bool,
+    /// `node.name` du device matériel cible ; `None` = suit le sink par défaut.
+    pub output_target: Option<String>,
     pub lv2: Lv2Uris,
 }
 
@@ -97,7 +99,26 @@ fn graph_value(
 }
 
 /// Enveloppe un `filter.graph` dans les arguments complets du module (sink).
-fn sink_args(description: &str, graph: Value) -> FilterChainConfig {
+///
+/// `target` = `node.name` du device matériel vers lequel router la sortie traitée.
+/// Avec une cible explicite, la sortie y est liée directement (sinon elle suit le
+/// sink par défaut, ce qui peut router vers un autre sink virtuel).
+fn sink_args(description: &str, graph: Value, target: Option<&str>) -> FilterChainConfig {
+    let mut playback = json!({
+        "node.name": format!("{SINK_NODE_NAME}.output"),
+        "audio.channels": 2,
+        "audio.position": ["FL", "FR"]
+    });
+    match target {
+        // Cible explicite : on coupe l'autoconnect (sinon wireplumber peut router
+        // vers un autre sink virtuel comme EasyEffects) et on lie nous-mêmes.
+        Some(node) => {
+            playback["target.object"] = json!(node);
+            playback["node.passive"] = json!(false);
+            playback["node.autoconnect"] = json!(false);
+        }
+        None => playback["node.passive"] = json!(true),
+    }
     let args = json!({
         "node.description": description,
         "media.name": description,
@@ -110,12 +131,7 @@ fn sink_args(description: &str, graph: Value) -> FilterChainConfig {
             "audio.channels": 2,
             "audio.position": ["FL", "FR"]
         },
-        "playback.props": {
-            "node.name": format!("{SINK_NODE_NAME}.output"),
-            "node.passive": true,
-            "audio.channels": 2,
-            "audio.position": ["FL", "FR"]
-        }
+        "playback.props": playback
     });
     FilterChainConfig {
         args: args.to_string(),

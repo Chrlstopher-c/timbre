@@ -10,6 +10,7 @@ use super::{
 /// Construit la chaîne playback : graphe HRTF stéréo si HRIR fourni, sinon
 /// chaîne EQ mono auto-dupliquée (+ compresseur/limiter LV2 si fournis).
 pub fn build(opts: &BuildOptions) -> FilterChainConfig {
+    let target = opts.output_target.as_deref();
     if let Some(file) = &opts.hrtf_file {
         let parts = hrtf::build(&opts.eq_bands, file);
         let graph = graph_value(
@@ -17,12 +18,12 @@ pub fn build(opts: &BuildOptions) -> FilterChainConfig {
             &parts.links,
             Some((parts.inputs, parts.outputs)),
         );
-        return sink_args("Timbre Sink", graph);
+        return sink_args("Timbre Sink", graph, target);
     }
     let chain = mono_playback_chain(opts);
     let nodes: Vec<Value> = chain.iter().map(|n| n.value.clone()).collect();
     let links = link_chain(&chain);
-    sink_args("Timbre Sink", graph_value(&nodes, &links, None))
+    sink_args("Timbre Sink", graph_value(&nodes, &links, None), target)
 }
 
 /// Chaîne mono playback : EQ puis compresseur/limiter LV2 optionnels.

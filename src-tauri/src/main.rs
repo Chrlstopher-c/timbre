@@ -20,6 +20,7 @@ fn main() {
             commands::daemon_status,
             commands::list_devices,
             commands::set_toggle,
+            commands::set_device,
             commands::set_master_gain,
             commands::set_eq_band,
             commands::set_compressor,

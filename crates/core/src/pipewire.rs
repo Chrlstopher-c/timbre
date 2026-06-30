@@ -12,6 +12,7 @@ use serde_json::Value;
 use tokio::process::{Child, Command};
 use tracing::{info, warn};
 
+use crate::dsp::SINK_NODE_NAME;
 use crate::error::{CoreError, Result};
 use crate::types::AudioDevice;
 
@@ -87,9 +88,16 @@ fn parse_sink(obj: &Value, default: &str) -> Option<AudioDevice> {
     }
     let id = obj.get("id")?.as_u64()?;
     let name = props.get("node.name")?.as_str()?.to_string();
+    // Le sink Timbre lui-même n'est pas une cible de sortie (éviterait une boucle).
+    if name == SINK_NODE_NAME {
+        return None;
+    }
+    // `node.nick` est le nom convivial (ex. « ALC892 Analog »), comme l'affiche le
+    // bureau ; on retombe sur la description brute puis le node.name.
     let description = props
-        .get("node.description")
+        .get("node.nick")
         .and_then(|v| v.as_str())
+        .or_else(|| props.get("node.description").and_then(|v| v.as_str()))
         .unwrap_or(&name)
         .to_string();
     let is_default = name == default;
@@ -120,6 +128,21 @@ pub async fn load_filter_chain(node_name: &str, args: &str) -> Result<LoadedModu
         module_id: None,
         child,
     })
+}
+
+/// Lie explicitement la sortie stéréo d'un node aux ports playback d'un device.
+///
+/// Déterministe : ne dépend pas de l'autoconnect de wireplumber (qui peut router
+/// vers un autre sink virtuel). Tolérant — un lien déjà existant n'est pas fatal.
+pub async fn link_output_to_device(output_node: &str, device_node: &str) -> Result<()> {
+    for ch in ["FL", "FR"] {
+        let from = format!("{output_node}:output_{ch}");
+        let to = format!("{device_node}:playback_{ch}");
+        if let Err(e) = run("pw-link", &[&from, &to]).await {
+            warn!(error = %e, %from, %to, "lien playback dégradé (peut déjà exister)");
+        }
+    }
+    Ok(())
 }
 
 /// Met à jour un control port à chaud (`node:Port` → valeur).

@@ -25,6 +25,7 @@ async fn route(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> {
         "list_devices" => to_value(pipewire::list_devices().await?),
         "list_profiles" => to_value(profile::list_profiles()?),
         "set_toggle" => set_toggle(req, shared).await,
+        "set_device" => set_device(req, shared).await,
         "set_master_gain" => set_master_gain(req, shared).await,
         "set_eq_band" => set_eq_band(req, shared).await,
         "set_compressor" => set_compressor(req, shared).await,
@@ -70,6 +71,20 @@ struct ToggleParams {
 async fn set_toggle(req: &Request, shared: &Shared) -> Result<Value> {
     let p: ToggleParams = param(req)?;
     let action = shared.state.lock().await.set_toggle(p.feature, p.enabled);
+    exec::apply_action(shared, action).await?;
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
+struct DeviceParams {
+    /// `node.name` du device ; absent/null = suivre le sink par défaut.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+async fn set_device(req: &Request, shared: &Shared) -> Result<Value> {
+    let p: DeviceParams = param(req)?;
+    let action = shared.state.lock().await.set_device(p.name);
     exec::apply_action(shared, action).await?;
     Ok(Value::Null)
 }
