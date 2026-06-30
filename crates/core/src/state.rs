@@ -27,6 +27,8 @@ pub struct ControlUpdate {
 pub enum Action {
     /// Régénérer et recharger toute la chaîne playback.
     Rebuild,
+    /// Régénérer et recharger la chaîne micro (source virtuelle).
+    RebuildMic,
     /// Mettre à jour des control ports sans recharger le graphe.
     Controls(Vec<ControlUpdate>),
     /// Régler le volume du sink (gain linéaire).
@@ -90,10 +92,15 @@ impl AppState {
         }
     }
 
-    /// Active/désactive une feature : rebuild de la chaîne.
+    /// Active/désactive une feature. Une feature micro rebuild la source micro,
+    /// une feature playback rebuild la chaîne de sortie.
     pub fn set_toggle(&mut self, feature: FeatureKey, enabled: bool) -> Action {
         self.profile.toggles.insert(feature, enabled);
-        Action::Rebuild
+        if is_mic_feature(feature) {
+            Action::RebuildMic
+        } else {
+            Action::Rebuild
+        }
     }
 
     /// Choisit le device matériel de sortie (`node.name`) : rebuild pour relier
@@ -113,10 +120,15 @@ impl AppState {
     /// unique : évite toute désync UI/daemon (l'UI envoie le jeu complet).
     pub fn set_eq_bands(&mut self, target: EqTarget, bands: Vec<EqBand>) -> Action {
         match target {
-            EqTarget::Playback => self.profile.playback.eq_bands = bands,
-            EqTarget::Mic => self.profile.mic.eq_bands = bands,
+            EqTarget::Playback => {
+                self.profile.playback.eq_bands = bands;
+                Action::Rebuild
+            }
+            EqTarget::Mic => {
+                self.profile.mic.eq_bands = bands;
+                Action::RebuildMic
+            }
         }
-        Action::Rebuild
     }
 
     /// Met à jour une bande EQ. Playback non-HRTF, node existant → control ports à
@@ -131,10 +143,12 @@ impl AppState {
         } else {
             bands.push(band.clone());
         }
-        if target == EqTarget::Playback && self.profile.playback.hrtf_file.is_none() {
-            Action::Controls(eq_controls(index, &band))
-        } else {
-            Action::Rebuild
+        match target {
+            EqTarget::Playback if self.profile.playback.hrtf_file.is_none() => {
+                Action::Controls(eq_controls(index, &band))
+            }
+            EqTarget::Playback => Action::Rebuild,
+            EqTarget::Mic => Action::RebuildMic,
         }
     }
 
@@ -149,6 +163,11 @@ impl AppState {
         self.profile = profile;
         Action::Rebuild
     }
+}
+
+/// Vrai si la feature appartient à la chaîne micro (source virtuelle).
+fn is_mic_feature(feature: FeatureKey) -> bool {
+    matches!(feature, FeatureKey::MicRnnoise | FeatureKey::MicNoiseGate)
 }
 
 /// Control ports d'une bande EQ playback (Freq/Q/Gain) pour un index donné.
@@ -191,6 +210,28 @@ mod tests {
         s.set_toggle(FeatureKey::Eq, false);
         s.set_toggle(FeatureKey::Autoeq, false);
         assert!(s.build_options().eq_bands.is_empty());
+    }
+
+    #[test]
+    fn mic_toggle_rebuilds_mic_chain() {
+        let mut s = AppState::default();
+        assert_eq!(s.set_toggle(FeatureKey::MicRnnoise, true), Action::RebuildMic);
+        assert_eq!(s.set_toggle(FeatureKey::Compressor, true), Action::Rebuild);
+        assert_eq!(
+            s.set_eq_bands(EqTarget::Mic, Vec::new()),
+            Action::RebuildMic
+        );
+    }
+
+    #[test]
+    fn mic_options_gated_by_toggles() {
+        let mut s = AppState::default();
+        assert!(!s.mic_options().rnnoise);
+        s.set_toggle(FeatureKey::MicRnnoise, true);
+        s.set_toggle(FeatureKey::MicNoiseGate, true);
+        let opts = s.mic_options();
+        assert!(opts.rnnoise);
+        assert!(opts.noise_gate_threshold.is_some());
     }
 
     #[test]

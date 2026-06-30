@@ -241,6 +241,8 @@ async fn load_profile(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> 
     let action = shared.state.lock().await.set_profile(loaded.clone());
     emit(tx, step("load_profile", "Application", 70));
     exec::apply_action(shared, action).await?;
+    // Un profil porte aussi l'état micro ; on régénère la source en conséquence.
+    exec::rebuild_mic(shared).await?;
     emit(
         tx,
         ProgressEvent::Done {

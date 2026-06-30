@@ -25,8 +25,16 @@
 | Limiteur | `http://lsp-plug.in/plugins/lv2/limiter_mono` | `Input` | `Output` | oui (sidechain) | (defaults) |
 | RNNoise | `https://github.com/werman/noise-suppression-for-voice#mono` | `Audio In 1` | `Audio Out 1` | non | (defaults) |
 
-### LIMITATION CENTRALE à résoudre (P0)
-Chaîner ≥2 nodes LV2 dans UN seul `module-filter-chain` → "Could not load module". Cause : le port **Sidechain** de chaque plugin zam/lsp reste un input interne NON connecté en milieu de chaîne → PipeWire rejette le graphe. Vérifié : 1 LV2 OK, 2 cassent (même en stéréo X2). Les builtin (bq_peaking) se chaînent (1-in/1-out purs).
+### ✅ RÉSOLU (P0+P1) — deux causes racines découvertes
+1. **PipeWire `filter.graph` référence ports ET contrôles LV2 par leur SYMBOL, pas leur Name.**
+   `lv2_audio_in_1`/`lv2_audio_out_1`/`lv2_sidechain_in`, contrôles `thr`/`rat`/`att`/`rel`. « Audio Input 1 » / « Threshold » → rejet silencieux (« Could not load module », visible seulement avec `PIPEWIRE_DEBUG=2`). C'était la vraie cause depuis le début (le « 1 LV2 OK » était une inférence fausse — il tombait en fallback).
+2. **Sidechain audio des plugins zam (ZamComp/ZamGate)** = port `lv2_sidechain_in` à alimenter (lien depuis la sortie du node précédent), sinon input interne non connecté → rejet. `ChainNode.sidechain_port` + alim dans `link_chain` ; préfixe `copy` `sc_src` si un node à sidechain est en tête.
+3. **`#` dans une URI LV2 (werman `...voice#mono`) casse le parser SPA-JSON de pw-cli** (traité comme commentaire, même entre guillemets). Échappé en `#` dans `load_filter_chain`.
+
+Le limiter lsp `limiter_mono` n'a PAS de sidechain audio (2 ports audio only). Validé runtime : EQ+comp+limiter empilés (sink vivant, zéro fallback) ET source micro rnnoise+gate, les deux chaînes coexistent.
+
+### Raffinement micro noté (non bloquant)
+La source micro capte depuis `easyeffects_source` (défaut système) via autoconnect, pas le matériel brut — même interposition EE qu'au playback. Lien explicite vers le micro ALC892 + sélecteur de device micro = à câbler si double-traitement EE gênant (symétrique de `link_output_to_device`).
 
 ---
 

@@ -1,10 +1,10 @@
 //! Exécution des [`Action`] d'état vers PipeWire (rebuild, controls, volume).
 
-use timbre_core::dsp::{self, BuildOptions, SINK_NODE_NAME};
+use timbre_core::dsp::{self, BuildOptions, MIC_NODE_NAME, SINK_NODE_NAME};
 use timbre_core::pipewire::{self, LoadedModule};
 use timbre_core::state::{db_to_linear, Action};
 use timbre_core::Result;
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::shared::Shared;
 
@@ -12,6 +12,7 @@ use crate::shared::Shared;
 pub async fn apply_action(shared: &Shared, action: Action) -> Result<()> {
     match action {
         Action::Rebuild => rebuild_playback(shared).await,
+        Action::RebuildMic => rebuild_mic(shared).await,
         Action::Controls(updates) => {
             for u in updates {
                 let port = dsp::control_name(&u.node, &u.port);
@@ -84,6 +85,35 @@ pub async fn rebuild_playback(shared: &Shared) -> Result<()> {
     let gain = shared.state.lock().await.profile.playback.master_gain;
     if let Err(e) = pipewire::set_node_volume(SINK_NODE_NAME, db_to_linear(gain)).await {
         warn!(error = %e, "application master gain dégradée");
+    }
+    Ok(())
+}
+
+/// Régénère la source micro virtuelle depuis l'état courant.
+///
+/// La source n'est exposée que si une feature micro (RNNoise ou noise gate) est
+/// active : inutile de polluer la liste des sources avec un passthrough. Quand
+/// tout est coupé, on décharge la source existante.
+pub async fn rebuild_mic(shared: &Shared) -> Result<()> {
+    let opts = shared.state.lock().await.mic_options();
+    let active = opts.rnnoise || opts.noise_gate_threshold.is_some();
+    let mut loaded = shared.loaded.lock().await;
+    if let Some(m) = loaded.mic.as_mut() {
+        let _ = m.unload().await;
+    }
+    loaded.mic = None;
+    if !active {
+        info!("aucune feature micro active : source micro non exposée");
+        return Ok(());
+    }
+    let cfg = dsp::build_mic_chain(&opts);
+    let module = pipewire::load_filter_chain(&cfg.node_name, &cfg.args).await?;
+    if pipewire::node_exists(MIC_NODE_NAME).await {
+        loaded.mic = Some(module);
+    } else {
+        warn!("source micro non instanciée (plugin LV2 indisponible ?)");
+        let mut orphan = module;
+        let _ = orphan.unload().await;
     }
     Ok(())
 }

@@ -121,8 +121,12 @@ fn parse_sink(obj: &Value, default: &str) -> Option<AudioDevice> {
 /// ensuite un court délai pour que le node s'enregistre côté PipeWire.
 pub async fn load_filter_chain(node_name: &str, args: &str) -> Result<LoadedModule> {
     info!(node = %node_name, "load filter-chain");
+    // Le parser SPA-JSON de pw-cli traite `#` comme un commentaire, même dans une
+    // chaîne entre guillemets (ex. l'URI LV2 werman `...voice#mono`). On l'échappe
+    // en `#` : invisible au tokenizer de commentaires, décodé en `#` ensuite.
+    let args = args.replace('#', "\\u0023");
     let child = Command::new("pw-cli")
-        .args(["-m", "load-module", FILTER_CHAIN, args])
+        .args(["-m", "load-module", FILTER_CHAIN, &args])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
