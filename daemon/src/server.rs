@@ -18,7 +18,14 @@ pub async fn run(shared: Shared) -> anyhow::Result<()> {
     let listener = tokio::net::UnixListener::bind(&path)?;
     info!(?path, "daemon timbred en écoute");
     loop {
-        let (stream, _) = listener.accept().await?;
+        let stream = match listener.accept().await {
+            Ok((stream, _)) => stream,
+            // Une erreur d'accept transitoire ne doit pas tuer le serveur.
+            Err(e) => {
+                warn!(error = %e, "accept échoué, on continue");
+                continue;
+            }
+        };
         let shared = shared.clone();
         tokio::spawn(async move {
             if let Err(e) = handle_conn(stream, shared).await {

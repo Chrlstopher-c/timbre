@@ -28,6 +28,7 @@ async fn route(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> {
         "set_device" => set_device(req, shared).await,
         "set_master_gain" => set_master_gain(req, shared).await,
         "set_eq_band" => set_eq_band(req, shared).await,
+        "set_eq_bands" => set_eq_bands(req, shared).await,
         "set_compressor" => set_compressor(req, shared).await,
         "search_autoeq" => search_autoeq(req).await,
         "apply_autoeq" => apply_autoeq(req, shared, tx).await,
@@ -120,6 +121,24 @@ async fn set_eq_band(req: &Request, shared: &Shared) -> Result<Value> {
         .lock()
         .await
         .set_eq_band(target, p.index, p.band);
+    exec::apply_action(shared, action).await?;
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
+struct EqBandsParams {
+    target: String,
+    bands: Vec<EqBand>,
+}
+
+async fn set_eq_bands(req: &Request, shared: &Shared) -> Result<Value> {
+    let p: EqBandsParams = param(req)?;
+    let target = if p.target == "mic" {
+        EqTarget::Mic
+    } else {
+        EqTarget::Playback
+    };
+    let action = shared.state.lock().await.set_eq_bands(target, p.bands);
     exec::apply_action(shared, action).await?;
     Ok(Value::Null)
 }

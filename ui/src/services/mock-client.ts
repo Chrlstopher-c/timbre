@@ -112,6 +112,10 @@ export class MockClient {
       void this.runProgress(p.feature, ["préparation", "câblage du graphe", "activation"], 700);
     } else if (cmd === "set_device") {
       this.device = (params as { name: string | null }).name;
+    } else if (cmd === "set_eq_bands") {
+      const p = params as { target: "playback" | "mic"; bands: Profile["playback"]["eqBands"] };
+      if (p.target === "mic") this.profile.mic.eqBands = p.bands;
+      else this.profile.playback.eqBands = p.bands;
     } else if (cmd === "set_master_gain") {
       this.profile.playback.masterGain = (params as { gain: number }).gain;
     } else if (cmd === "set_compressor") {

@@ -88,6 +88,7 @@ export interface CommandMap {
     params: { target: EqTarget; index: number; band: EqBand };
     result: void;
   };
+  set_eq_bands: { params: { target: EqTarget; bands: EqBand[] }; result: void };
   set_compressor: { params: { settings: CompressorSettings }; result: void };
   search_autoeq: { params: { query: string }; result: AutoEqHeadphone[] };
   apply_autoeq: { params: { headphone: string }; result: void };

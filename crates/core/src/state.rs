@@ -108,8 +108,18 @@ impl AppState {
         Action::Volume(db_to_linear(gain_db))
     }
 
-    /// Met à jour une bande EQ. Playback non-HRTF → control ports à chaud ;
-    /// sinon rebuild (topologie ou chaîne micro distincte).
+    /// Remplace l'ensemble des bandes EQ d'une cible et rebuild. Source de vérité
+    /// unique : évite toute désync UI/daemon (l'UI envoie le jeu complet).
+    pub fn set_eq_bands(&mut self, target: EqTarget, bands: Vec<EqBand>) -> Action {
+        match target {
+            EqTarget::Playback => self.profile.playback.eq_bands = bands,
+            EqTarget::Mic => self.profile.mic.eq_bands = bands,
+        }
+        Action::Rebuild
+    }
+
+    /// Met à jour une bande EQ. Playback non-HRTF, node existant → control ports à
+    /// chaud ; sinon rebuild (topologie, nouveau node, ou chaîne micro distincte).
     pub fn set_eq_band(&mut self, target: EqTarget, index: usize, band: EqBand) -> Action {
         let bands = match target {
             EqTarget::Playback => &mut self.profile.playback.eq_bands,

@@ -57,6 +57,11 @@ pub async fn set_eq_band(
 }
 
 #[tauri::command]
+pub async fn set_eq_bands(app: AppHandle, target: String, bands: Value) -> Result<Value, String> {
+    send_request(&app, "set_eq_bands", json!({ "target": target, "bands": bands })).await
+}
+
+#[tauri::command]
 pub async fn set_compressor(app: AppHandle, settings: Value) -> Result<Value, String> {
     send_request(&app, "set_compressor", json!({ "settings": settings })).await
 }

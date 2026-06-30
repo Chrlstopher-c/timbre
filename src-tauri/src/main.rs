@@ -23,6 +23,7 @@ fn main() {
             commands::set_device,
             commands::set_master_gain,
             commands::set_eq_band,
+            commands::set_eq_bands,
             commands::set_compressor,
             commands::search_autoeq,
             commands::apply_autoeq,

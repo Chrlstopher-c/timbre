@@ -74,7 +74,14 @@ export function useTimbre(): TimbreController {
   const toggleFeature = useCallback(
     (feature: FeatureKey, enabled: boolean): void => {
       const next = patchToggles(profileRef.current, feature, enabled);
-      withRollback(next, () => api.setToggle(feature, enabled));
+      withRollback(next, async () => {
+        await api.setToggle(feature, enabled);
+        // Activer l'EQ : pousser le jeu de bandes courant pour que la chaîne les
+        // matérialise (le daemon ne les a pas tant qu'on ne les envoie pas).
+        if (enabled && (feature === "eq" || feature === "autoeq")) {
+          await api.setEqBands("playback", profileRef.current.playback.eqBands);
+        }
+      });
     },
     [api, withRollback],
   );
@@ -115,18 +122,22 @@ export function useTimbre(): TimbreController {
     setProfile((prev) => ({ ...prev, mic: { ...prev.mic, eqBands: bands } }));
   }, []);
 
+  // On envoie le jeu complet (source de vérité unique) plutôt qu'une bande isolée :
+  // évite toute désync avec la chaîne du daemon.
   const commitPlaybackBand = useCallback(
-    (index: number): void => {
-      const band = profileRef.current.playback.eqBands[index];
-      if (band) api.setEqBand("playback", index, band).catch((e: unknown) => logger.error("eq band", e));
+    (_index: number): void => {
+      api
+        .setEqBands("playback", profileRef.current.playback.eqBands)
+        .catch((e: unknown) => logger.error("eq bands", e));
     },
     [api],
   );
 
   const commitMicBand = useCallback(
-    (index: number): void => {
-      const band = profileRef.current.mic.eqBands[index];
-      if (band) api.setEqBand("mic", index, band).catch((e: unknown) => logger.error("mic band", e));
+    (_index: number): void => {
+      api
+        .setEqBands("mic", profileRef.current.mic.eqBands)
+        .catch((e: unknown) => logger.error("mic bands", e));
     },
     [api],
   );

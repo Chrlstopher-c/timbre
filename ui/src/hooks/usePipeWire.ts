@@ -20,6 +20,7 @@ export interface PipeWireApi {
   setToggle: (feature: FeatureKey, enabled: boolean) => Promise<void>;
   setMasterGain: (gain: number) => Promise<void>;
   setEqBand: (target: EqTarget, index: number, band: EqBand) => Promise<void>;
+  setEqBands: (target: EqTarget, bands: EqBand[]) => Promise<void>;
   setCompressor: (settings: CompressorSettings) => Promise<void>;
   searchAutoeq: (query: string) => Promise<AutoEqHeadphone[]>;
   applyAutoeq: (headphone: string) => Promise<void>;
@@ -39,6 +40,7 @@ export function usePipeWire(): PipeWireApi {
       setToggle: (feature, enabled) => client.invoke("set_toggle", { feature, enabled }),
       setMasterGain: (gain) => client.invoke("set_master_gain", { gain }),
       setEqBand: (target, index, band) => client.invoke("set_eq_band", { target, index, band }),
+      setEqBands: (target, bands) => client.invoke("set_eq_bands", { target, bands }),
       setCompressor: (settings) => client.invoke("set_compressor", { settings }),
       searchAutoeq: (query) => client.invoke("search_autoeq", { query }),
       applyAutoeq: (headphone) => client.invoke("apply_autoeq", { headphone }),
