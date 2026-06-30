@@ -1,0 +1,36 @@
+/* Design system Timbre — tokens sémantiques (dark only).
+   Valeurs en triplets RGB pour permettre l'alpha Tailwind.
+   Aucune couleur hardcodée hors de ce fichier. */
+:root {
+  /* Surfaces — graphite profond, légère dérive bleue (audio pro). */
+  --c-bg-base: 9 11 15;
+  --c-bg-surface: 16 19 26;
+  --c-bg-elevated: 22 26 35;
+  --c-bg-inset: 12 14 20;
+
+  /* Bordures */
+  --c-border-subtle: 33 38 49;
+  --c-border-strong: 52 60 75;
+
+  /* Texte */
+  --c-text-primary: 232 236 243;
+  --c-text-secondary: 154 164 182;
+  --c-text-muted: 100 110 130;
+
+  /* Accent playback — mint/cyan signature, glow EQ */
+  --c-accent: 79 214 192;
+  --c-accent-strong: 125 233 214;
+  --c-accent-soft: 24 52 50;
+
+  /* Accent micro — violet, distingue la chaîne capture */
+  --c-accent-2: 167 139 250;
+  --c-accent-2-soft: 41 33 66;
+
+  /* États sémantiques */
+  --c-success: 74 201 138;
+  --c-warning: 224 178 86;
+  --c-danger: 232 104 104;
+
+  /* Grille EQ */
+  --c-grid: 38 44 56;
+}

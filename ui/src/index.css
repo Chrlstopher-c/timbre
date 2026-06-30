@@ -1,0 +1,92 @@
+@import "./theme/tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-base text-txt font-sans antialiased;
+    font-feature-settings: "ss01", "ss02", "cv01";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Scrollbars custom, discrètes */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-border-strong)) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    @apply rounded-full;
+    background: rgb(var(--c-border-strong) / 0.7);
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--c-border-strong));
+    background-clip: content-box;
+  }
+
+  /* Pas de sélection texte parasite sur l'UI de contrôle */
+  .no-select {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-line bg-surface/80 shadow-panel backdrop-blur-sm;
+  }
+
+  .panel-label {
+    @apply text-[11px] font-medium uppercase tracking-[0.14em] text-txt-mute;
+  }
+
+  .readout {
+    @apply font-mono tabular-nums text-txt;
+  }
+
+  /* Slider pro : piste fine, remplissage via gradient inline, pouce net. */
+  input[type="range"].slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    width: 100%;
+    border-radius: 9999px;
+    cursor: pointer;
+    outline: none;
+  }
+  input[type="range"].slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 15px;
+    width: 15px;
+    border-radius: 9999px;
+    background: rgb(var(--c-text-primary));
+    border: 3px solid rgb(var(--c-bg-surface));
+    box-shadow: 0 0 0 1px rgb(var(--c-border-strong)), 0 1px 4px rgb(0 0 0 / 0.5);
+    transition: transform 0.12s ease;
+  }
+  input[type="range"].slider:active::-webkit-slider-thumb {
+    transform: scale(1.18);
+  }
+  input[type="range"].slider::-moz-range-thumb {
+    height: 13px;
+    width: 13px;
+    border-radius: 9999px;
+    background: rgb(var(--c-text-primary));
+    border: 3px solid rgb(var(--c-bg-surface));
+    box-shadow: 0 0 0 1px rgb(var(--c-border-strong));
+  }
+}

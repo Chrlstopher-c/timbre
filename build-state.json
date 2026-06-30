@@ -1,0 +1,8 @@
+{
+  "name": "timbre",
+  "path": "/mnt/projects/timbre",
+  "brief": "Remplacement open-source de Razer THX sur Arch Linux — enhancer audio PipeWire (EQ AutoEQ par casque, HRTF binaural, traitement micro RNNoise) avec UI Tauri et daemon Rust de controle.",
+  "stack": "Tauri (React+TS+Tailwind front, Rust back) + daemon Rust (tokio) + PipeWire filter-chain LV2",
+  "phase": "scaffolding",
+  "created_at": "2026-06-30"
+}

@@ -1,0 +1,19 @@
+[package]
+name = "timbred"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "timbred"
+path = "src/main.rs"
+
+[dependencies]
+timbre_core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+uuid.workspace = true

@@ -1,0 +1,9 @@
+name: timbre
+type: desktop
+stack: rust
+port: 1420
+start: start.sh
+stop: stop.sh
+logs: logs/
+e2e:
+  url: http://localhost:1420

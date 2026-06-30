@@ -1,0 +1,33 @@
+{
+  "name": "Gaming Focus",
+  "headphone": null,
+  "playback": {
+    "eqBands": [
+      { "freq": 60, "gain": 3.5, "q": 0.7, "type": "lowshelf" },
+      { "freq": 2500, "gain": 2.5, "q": 1.2, "type": "peak" },
+      { "freq": 6000, "gain": 3, "q": 1.4, "type": "peak" }
+    ],
+    "hrtfEnabled": true,
+    "hrtfFile": null,
+    "compressor": { "threshold": -20, "ratio": 3, "attack": 8, "release": 90 },
+    "limiterEnabled": true,
+    "masterGain": 0
+  },
+  "mic": {
+    "rnnoise": true,
+    "noiseGateThreshold": -38,
+    "eqBands": [
+      { "freq": 120, "gain": -3, "q": 0.8, "type": "highshelf" },
+      { "freq": 3000, "gain": 2, "q": 1.0, "type": "peak" }
+    ]
+  },
+  "toggles": {
+    "eq": true,
+    "autoeq": false,
+    "hrtf": true,
+    "compressor": true,
+    "limiter": true,
+    "micRnnoise": true,
+    "micNoiseGate": true
+  }
+}

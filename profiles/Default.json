@@ -1,0 +1,26 @@
+{
+  "name": "Default",
+  "headphone": null,
+  "playback": {
+    "eqBands": [],
+    "hrtfEnabled": false,
+    "hrtfFile": null,
+    "compressor": { "threshold": -18, "ratio": 3, "attack": 12, "release": 120 },
+    "limiterEnabled": false,
+    "masterGain": 0
+  },
+  "mic": {
+    "rnnoise": false,
+    "noiseGateThreshold": -45,
+    "eqBands": []
+  },
+  "toggles": {
+    "eq": false,
+    "autoeq": false,
+    "hrtf": false,
+    "compressor": false,
+    "limiter": false,
+    "micRnnoise": false,
+    "micNoiseGate": false
+  }
+}

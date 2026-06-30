@@ -1,0 +1,30 @@
+{
+  "name": "Music",
+  "headphone": null,
+  "playback": {
+    "eqBands": [
+      { "freq": 40, "gain": 1.5, "q": 0.7, "type": "lowshelf" },
+      { "freq": 3500, "gain": -1, "q": 1.0, "type": "peak" },
+      { "freq": 12000, "gain": 1.5, "q": 0.7, "type": "highshelf" }
+    ],
+    "hrtfEnabled": false,
+    "hrtfFile": null,
+    "compressor": { "threshold": -16, "ratio": 2, "attack": 20, "release": 150 },
+    "limiterEnabled": true,
+    "masterGain": 0
+  },
+  "mic": {
+    "rnnoise": false,
+    "noiseGateThreshold": -45,
+    "eqBands": []
+  },
+  "toggles": {
+    "eq": true,
+    "autoeq": false,
+    "hrtf": false,
+    "compressor": false,
+    "limiter": true,
+    "micRnnoise": false,
+    "micNoiseGate": false
+  }
+}

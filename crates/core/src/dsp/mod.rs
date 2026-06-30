@@ -1,0 +1,164 @@
+//! Génération de la configuration `module-filter-chain` de PipeWire.
+//!
+//! Produit la string d'arguments SPA/JSON passée à
+//! `pw-cli load-module libpipewire-module-filter-chain`. EQ + HRTF en nodes
+//! builtin (validable maintenant) ; compresseur/limiter/RNNoise en nodes LV2
+//! optionnels, omis sans panic si indisponibles.
+
+mod builtin;
+mod eq;
+mod hrtf;
+mod lv2;
+mod playback;
+
+use serde_json::{json, Value};
+
+use crate::types::{CompressorSettings, EqBand};
+
+pub use lv2::Lv2Uris;
+
+/// Nom du node sink virtuel exposé par la filter-chain.
+pub const SINK_NODE_NAME: &str = "timbre_sink";
+/// Nom du node source virtuel pour la chaîne micro.
+pub const MIC_NODE_NAME: &str = "timbre_mic_source";
+
+/// Un maillon de la chaîne : valeur JSON du node + ses ports d'entrée/sortie.
+#[derive(Debug, Clone)]
+pub struct ChainNode {
+    pub name: String,
+    pub value: Value,
+    pub in_port: String,
+    pub out_port: String,
+}
+
+/// Options de construction de la chaîne playback.
+#[derive(Debug, Clone, Default)]
+pub struct BuildOptions {
+    pub eq_bands: Vec<EqBand>,
+    /// Chemin HRIR `.wav` ; `Some` active le graphe stéréo HRTF.
+    pub hrtf_file: Option<String>,
+    /// Compresseur LV2 (déjà filtré par disponibilité du plugin).
+    pub compressor: Option<CompressorSettings>,
+    /// Limiter LV2 (déjà filtré par disponibilité).
+    pub limiter: bool,
+    pub lv2: Lv2Uris,
+}
+
+/// Options de construction de la chaîne micro.
+#[derive(Debug, Clone, Default)]
+pub struct MicOptions {
+    pub eq_bands: Vec<EqBand>,
+    pub rnnoise: bool,
+    pub noise_gate_threshold: Option<f64>,
+    pub lv2: Lv2Uris,
+}
+
+/// Config de filter-chain prête à charger.
+#[derive(Debug, Clone)]
+pub struct FilterChainConfig {
+    /// Arguments SPA/JSON pour `pw-cli load-module`.
+    pub args: String,
+    /// Nom du node principal (sink ou source).
+    pub node_name: String,
+}
+
+/// Construit la chaîne playback (sink virtuel « Timbre Sink »).
+pub fn build_playback_chain(opts: &BuildOptions) -> FilterChainConfig {
+    playback::build(opts)
+}
+
+/// Construit la chaîne micro (source virtuelle « Timbre Mic »).
+pub fn build_mic_chain(opts: &MicOptions) -> FilterChainConfig {
+    playback::build_mic(opts)
+}
+
+/// Nom du node d'une bande EQ playback (chaîne mono auto-dupliquée).
+pub fn eq_band_node(index: usize) -> String {
+    format!("eq_band_{index}")
+}
+
+/// Nom de control pour une mise à jour à chaud (`node:Port`).
+pub fn control_name(node: &str, port: &str) -> String {
+    format!("{node}:{port}")
+}
+
+/// Sérialise un graphe (nodes + links + inputs/outputs optionnels) en `filter.graph`.
+fn graph_value(
+    nodes: &[Value],
+    links: &[Value],
+    ports: Option<(Vec<String>, Vec<String>)>,
+) -> Value {
+    let mut graph = json!({ "nodes": nodes, "links": links });
+    if let Some((inputs, outputs)) = ports {
+        graph["inputs"] = json!(inputs);
+        graph["outputs"] = json!(outputs);
+    }
+    graph
+}
+
+/// Enveloppe un `filter.graph` dans les arguments complets du module (sink).
+fn sink_args(description: &str, graph: Value) -> FilterChainConfig {
+    let args = json!({
+        "node.description": description,
+        "media.name": description,
+        "filter.graph": graph,
+        "audio.channels": 2,
+        "audio.position": ["FL", "FR"],
+        "capture.props": {
+            "node.name": SINK_NODE_NAME,
+            "media.class": "Audio/Sink",
+            "audio.channels": 2,
+            "audio.position": ["FL", "FR"]
+        },
+        "playback.props": {
+            "node.name": format!("{SINK_NODE_NAME}.output"),
+            "node.passive": true,
+            "audio.channels": 2,
+            "audio.position": ["FL", "FR"]
+        }
+    });
+    FilterChainConfig {
+        args: args.to_string(),
+        node_name: SINK_NODE_NAME.into(),
+    }
+}
+
+/// Enveloppe un `filter.graph` mono dans les arguments d'une source (micro).
+fn source_args(description: &str, graph: Value) -> FilterChainConfig {
+    let args = json!({
+        "node.description": description,
+        "media.name": description,
+        "filter.graph": graph,
+        "audio.channels": 1,
+        "audio.position": ["MONO"],
+        "capture.props": {
+            "node.name": format!("{MIC_NODE_NAME}.input"),
+            "node.passive": true,
+            "audio.channels": 1,
+            "audio.position": ["MONO"]
+        },
+        "playback.props": {
+            "node.name": MIC_NODE_NAME,
+            "media.class": "Audio/Source",
+            "audio.channels": 1,
+            "audio.position": ["MONO"]
+        }
+    });
+    FilterChainConfig {
+        args: args.to_string(),
+        node_name: MIC_NODE_NAME.into(),
+    }
+}
+
+/// Construit les liens reliant séquentiellement une chaîne de nodes.
+fn link_chain(chain: &[ChainNode]) -> Vec<Value> {
+    chain
+        .windows(2)
+        .map(|w| {
+            json!({
+                "output": format!("{}:{}", w[0].name, w[0].out_port),
+                "input": format!("{}:{}", w[1].name, w[1].in_port),
+            })
+        })
+        .collect()
+}
