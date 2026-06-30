@@ -1,5 +1,9 @@
 # Timbre — Plan d'exécution (continuation post-compactage)
 
+> ✅ **P0→P4 TERMINÉES & validées runtime le 2026-06-30.** Voir STATE.md/TODO.md pour l'état courant.
+> Reste : lancement natif `./start.sh` (rendu = Chris), + différés documentés (VU streaming,
+> persistance device, lien micro brut). Ce qui suit est conservé comme trace de la démarche.
+
 > Source de vérité pour la suite. Exécuter dans l'ordre. Cocher au fur et à mesure.
 > Contexte projet : `/mnt/projects/timbre`. Daemon `timbred`, app Tauri, core `timbre_core`.
 > Lancer le daemon pour tester via le MCP log-watcher (`process_start name=timbred cwd=/mnt/projects/timbre command=./target/release/timbred`),
