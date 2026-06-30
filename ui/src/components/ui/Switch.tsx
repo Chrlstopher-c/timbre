@@ -15,14 +15,14 @@ export function Switch({ checked, label, accentVar = "--c-accent", onChange }: S
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className="relative h-6 w-11 shrink-0 rounded-full border border-line transition-colors duration-200"
+      className="relative h-6 w-11 shrink-0 rounded-full border border-line outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-white/30"
       style={{ background: checked ? `rgb(var(${accentVar}))` : "rgb(var(--c-bg-inset))" }}
     >
       <motion.span
-        layout
+        aria-hidden
+        animate={{ x: checked ? "1.35rem" : 0 }}
         transition={{ type: "spring", stiffness: 600, damping: 34 }}
-        className="absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white shadow"
-        style={{ left: checked ? "calc(100% - 1.25rem)" : "0.2rem" }}
+        className="absolute left-[0.2rem] top-1 h-4 w-4 rounded-full bg-white shadow"
       />
     </button>
   );

@@ -15,6 +15,23 @@
     @apply bg-base text-txt font-sans antialiased;
     font-feature-settings: "ss01", "ss02", "cv01";
     -webkit-font-smoothing: antialiased;
+    /* App desktop native : pas de sélection de texte parasite. */
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  /* La saisie reste sélectionnable. */
+  input,
+  textarea,
+  [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* Pas d'outline orange WebKitGTK au focus souris ; anneau discret au clavier seulement. */
+  :focus:not(:focus-visible) {
+    outline: none;
   }
 
   /* Scrollbars custom, discrètes */

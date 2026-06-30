@@ -24,6 +24,9 @@ echo "[timbre] start UI (vite :1420)…"
 echo $! > logs/vite.pid
 
 echo "[timbre] start app Tauri…"
+# WebKitGTK rend une fenêtre blanche sur Nvidia + Wayland : on désactive le renderer DMABUF.
+export WEBKIT_DISABLE_DMABUF_RENDERER=1
+export WEBKIT_DISABLE_COMPOSITING_MODE=1
 ( cd src-tauri && cargo tauri dev ) >> logs/tauri.log 2>&1 &
 echo $! > logs/tauri.pid
 
