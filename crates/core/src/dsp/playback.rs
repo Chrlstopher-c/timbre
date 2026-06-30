@@ -50,6 +50,11 @@ fn mono_playback_chain(opts: &BuildOptions) -> Vec<ChainNode> {
     if chain.is_empty() {
         chain.push(builtin::copy_node("passthrough"));
     }
+    // Un node à sidechain en tête n'aurait pas de source pour l'alimenter :
+    // on préfixe un `copy` pour qu'entrée principale et sidechain aient un parent.
+    if chain[0].sidechain_port.is_some() {
+        chain.insert(0, builtin::copy_node("sc_src"));
+    }
     chain
 }
 
@@ -100,6 +105,45 @@ mod tests {
     fn empty_chain_uses_passthrough() {
         let cfg = build(&BuildOptions::default());
         assert!(cfg.args.contains("copy"));
+    }
+
+    #[test]
+    fn stacks_eq_comp_limiter_with_sidechain_symbols() {
+        let opts = BuildOptions {
+            eq_bands: vec![band()],
+            compressor: Some(crate::types::CompressorSettings {
+                threshold: -18.0,
+                ratio: 4.0,
+                attack: 10.0,
+                release: 80.0,
+            }),
+            limiter: true,
+            ..Default::default()
+        };
+        let cfg = build(&opts);
+        // Les deux LV2 cohabitent dans un seul filter-chain.
+        assert!(cfg.args.contains("ZamComp"));
+        assert!(cfg.args.contains("limiter_mono"));
+        // Ports et sidechain référencés par symbol (jamais par Name lisible).
+        assert!(cfg.args.contains("lv2_audio_in_1"));
+        assert!(cfg.args.contains("lv2_sidechain_in"));
+        assert!(!cfg.args.contains("Audio Input 1"));
+    }
+
+    #[test]
+    fn compressor_first_gets_sidechain_source() {
+        let opts = BuildOptions {
+            compressor: Some(crate::types::CompressorSettings {
+                threshold: -18.0,
+                ratio: 4.0,
+                attack: 10.0,
+                release: 80.0,
+            }),
+            ..Default::default()
+        };
+        let cfg = build(&opts);
+        // Sans EQ devant, un node `copy` alimente entrée + sidechain du comp.
+        assert!(cfg.args.contains("sc_src"));
     }
 
     #[test]

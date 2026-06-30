@@ -31,14 +31,16 @@ impl Default for Lv2Uris {
     }
 }
 
-/// Node LV2 mono (1 in / 1 out). Les noms de ports audio diffèrent par plugin
-/// (zam : « Audio Input 1 » ; rnnoise : « Audio In 1 » ; lsp : « Input »).
+/// Node LV2 mono (1 in / 1 out). PipeWire `filter.graph` référence les ports ET
+/// les contrôles LV2 par leur **symbol** (ex. `lv2_audio_in_1`, `thr`), jamais par
+/// leur Name lisible — d'où l'usage systématique des symbols ici.
 fn lv2_node(
     name: &str,
     uri: &str,
     in_port: &str,
     out_port: &str,
     control: serde_json::Value,
+    sidechain_port: Option<&str>,
 ) -> ChainNode {
     let mut value = json!({
         "type": "lv2",
@@ -54,37 +56,47 @@ fn lv2_node(
         value,
         in_port: in_port.into(),
         out_port: out_port.into(),
+        sidechain_port: sidechain_port.map(str::to_owned),
     }
 }
 
-/// Node compresseur LV2 (ZamComp mono).
+/// Node compresseur LV2 (ZamComp mono). Symbols : thr/rat/att/rel.
 pub fn compressor(uris: &Lv2Uris, s: &CompressorSettings) -> ChainNode {
     let control = json!({
-        "Threshold": s.threshold,
-        "Ratio": s.ratio,
-        "Attack": s.attack,
-        "Release": s.release
+        "thr": s.threshold,
+        "rat": s.ratio,
+        "att": s.attack,
+        "rel": s.release
     });
-    lv2_node("comp", &uris.compressor, "Audio Input 1", "Audio Output 1", control)
+    lv2_node(
+        "comp",
+        &uris.compressor,
+        "lv2_audio_in_1",
+        "lv2_audio_out_1",
+        control,
+        Some("lv2_sidechain_in"),
+    )
 }
 
 /// Node limiter LV2 (lsp limiter_mono, réglages par défaut = brickwall).
+/// Pas de port audio sidechain → aucun lien annexe requis.
 pub fn limiter(uris: &Lv2Uris) -> ChainNode {
-    lv2_node("limiter", &uris.limiter, "Input", "Output", json!(null))
+    lv2_node("limiter", &uris.limiter, "in", "out", json!(null), None)
 }
 
 /// Node RNNoise (réduction de bruit micro). Contrôle laissé par défaut.
 pub fn rnnoise(uris: &Lv2Uris) -> ChainNode {
-    lv2_node("rnnoise", &uris.rnnoise, "Audio In 1", "Audio Out 1", json!(null))
+    lv2_node("rnnoise", &uris.rnnoise, "audio_in_1", "audio_out_1", json!(null), None)
 }
 
-/// Node noise gate micro (ZamGate mono).
+/// Node noise gate micro (ZamGate mono, port audio sidechain à alimenter).
 pub fn noise_gate(uris: &Lv2Uris, threshold_db: f64) -> ChainNode {
     lv2_node(
         "gate",
         &uris.noise_gate,
-        "Audio Input 1",
-        "Audio Output 1",
-        json!({ "Threshold": threshold_db }),
+        "lv2_audio_in_1",
+        "lv2_audio_out_1",
+        json!({ "thr": threshold_db }),
+        Some("lv2_sidechain_in"),
     )
 }

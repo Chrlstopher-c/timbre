@@ -29,6 +29,9 @@ pub struct ChainNode {
     pub value: Value,
     pub in_port: String,
     pub out_port: String,
+    /// Port audio sidechain à alimenter (zam ZamComp/ZamGate). S'il reste
+    /// non connecté en milieu de chaîne, `module-filter-chain` refuse le graphe.
+    pub sidechain_port: Option<String>,
 }
 
 /// Options de construction de la chaîne playback.
@@ -167,8 +170,13 @@ fn source_args(description: &str, graph: Value) -> FilterChainConfig {
 }
 
 /// Construit les liens reliant séquentiellement une chaîne de nodes.
+///
+/// En plus des liens audio principaux, chaque node portant un `sidechain_port`
+/// voit ce port alimenté par la même source que son entrée principale (la sortie
+/// du node précédent). Sans ça, le sidechain audio reste un input interne non
+/// connecté en milieu de chaîne et `module-filter-chain` rejette tout le graphe.
 fn link_chain(chain: &[ChainNode]) -> Vec<Value> {
-    chain
+    let mut links: Vec<Value> = chain
         .windows(2)
         .map(|w| {
             json!({
@@ -176,5 +184,18 @@ fn link_chain(chain: &[ChainNode]) -> Vec<Value> {
                 "input": format!("{}:{}", w[1].name, w[1].in_port),
             })
         })
-        .collect()
+        .collect();
+    for (i, node) in chain.iter().enumerate() {
+        let prev = match i.checked_sub(1) {
+            Some(p) => &chain[p],
+            None => continue, // 1er node sans prédécesseur : pas de source à router
+        };
+        if let Some(sc) = &node.sidechain_port {
+            links.push(json!({
+                "output": format!("{}:{}", prev.name, prev.out_port),
+                "input": format!("{}:{}", node.name, sc),
+            }));
+        }
+    }
+    links
 }

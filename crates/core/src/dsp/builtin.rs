@@ -28,6 +28,7 @@ pub fn bq_node(name: &str, band: &EqBand) -> ChainNode {
         value,
         in_port: "In".into(),
         out_port: "Out".into(),
+        sidechain_port: None,
     }
 }
 
@@ -39,6 +40,7 @@ pub fn copy_node(name: &str) -> ChainNode {
         value,
         in_port: "In".into(),
         out_port: "Out".into(),
+        sidechain_port: None,
     }
 }
 
@@ -55,6 +57,7 @@ pub fn convolver_node(name: &str, file: &str, channel: u8) -> ChainNode {
         value,
         in_port: "In".into(),
         out_port: "Out".into(),
+        sidechain_port: None,
     }
 }
 
@@ -66,5 +69,6 @@ pub fn mixer_node(name: &str) -> ChainNode {
         value,
         in_port: "In 1".into(),
         out_port: "Out".into(),
+        sidechain_port: None,
     }
 }
