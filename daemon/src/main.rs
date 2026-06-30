@@ -15,6 +15,15 @@ async fn main() -> anyhow::Result<()> {
     init_tracing();
     info!("démarrage timbred");
     let shared = Shared::new();
+
+    // Crée le sink "Timbre Sink" dès le boot (passthrough si rien d'actif) pour qu'il
+    // soit sélectionnable comme sortie système en permanence, pas seulement à l'apply.
+    if let Err(e) = exec::rebuild_playback(&shared).await {
+        error!(error = %e, "création du sink Timbre au démarrage échouée");
+    } else {
+        info!("sink 'Timbre Sink' prêt");
+    }
+
     let server = shared.clone();
     tokio::select! {
         r = server::run(server) => {

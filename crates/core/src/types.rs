@@ -180,7 +180,8 @@ impl DaemonMessage {
     }
 }
 
-/// Map de toggles par défaut : toutes les features activées.
+/// Map de toggles par défaut : toutes les features désactivées (passthrough propre,
+/// aucun node LV2 chargé tant que l'utilisateur n'active rien).
 pub fn default_toggles() -> HashMap<FeatureKey, bool> {
-    FeatureKey::ALL.iter().map(|k| (*k, true)).collect()
+    FeatureKey::ALL.iter().map(|k| (*k, false)).collect()
 }

@@ -9,7 +9,6 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tracing::{info, warn};
 
@@ -102,32 +101,25 @@ fn parse_sink(obj: &Value, default: &str) -> Option<AudioDevice> {
     })
 }
 
-/// Charge un filter-chain ; le process hôte est maintenu vivant (`-m`).
+/// Charge un filter-chain ; le process hôte `pw-cli -m` est maintenu vivant.
+///
+/// stdout/stderr → `null` : en mode monitor, `pw-cli` écrit en continu ; fermer
+/// le read-end du pipe le tuerait (SIGPIPE) et détruirait le module. On laisse
+/// ensuite un court délai pour que le node s'enregistre côté PipeWire.
 pub async fn load_filter_chain(node_name: &str, args: &str) -> Result<LoadedModule> {
     info!(node = %node_name, "load filter-chain");
-    let mut child = Command::new("pw-cli")
+    let child = Command::new("pw-cli")
         .args(["-m", "load-module", FILTER_CHAIN, args])
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| CoreError::PipeWire(format!("spawn pw-cli: {e}")))?;
-    let module_id = read_module_id(&mut child).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     Ok(LoadedModule {
         node_name: node_name.into(),
-        module_id,
+        module_id: None,
         child,
     })
-}
-
-/// Lit (best-effort, borné dans le temps) l'id de module sur stdout de pw-cli.
-async fn read_module_id(child: &mut Child) -> Option<u32> {
-    let stdout = child.stdout.take()?;
-    let mut lines = BufReader::new(stdout).lines();
-    let read = tokio::time::timeout(Duration::from_secs(2), lines.next_line()).await;
-    match read {
-        Ok(Ok(Some(line))) => line.split_whitespace().last().and_then(|t| t.parse().ok()),
-        _ => None,
-    }
 }
 
 /// Met à jour un control port à chaud (`node:Port` → valeur).
