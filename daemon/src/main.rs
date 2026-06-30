@@ -35,6 +35,9 @@ async fn main() -> anyhow::Result<()> {
     }
     info!("déchargement des modules filter-chain");
     shared.unload_all().await;
+    // Retire le socket pour ne pas laisser un fichier périmé (le prochain bind le
+    // recrée, mais un socket résiduel pollue les diagnostics).
+    let _ = std::fs::remove_file(timbre_core::socket_path());
     Ok(())
 }
 
