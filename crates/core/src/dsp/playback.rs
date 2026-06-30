@@ -23,7 +23,19 @@ pub fn build(opts: &BuildOptions) -> FilterChainConfig {
     let chain = mono_playback_chain(opts);
     let nodes: Vec<Value> = chain.iter().map(|n| n.value.clone()).collect();
     let links = link_chain(&chain);
-    sink_args("Timbre Sink", graph_value(&nodes, &links, None), target)
+    // Inputs/outputs explicites : sans ça, les plugins LV2 à ports annexes
+    // (sidechain, metering) cassent la détection auto des ports externes.
+    let ports = chain_ports(&chain);
+    sink_args("Timbre Sink", graph_value(&nodes, &links, ports), target)
+}
+
+/// Ports externes mono du graphe : entrée du 1er node, sortie du dernier.
+fn chain_ports(chain: &[ChainNode]) -> Option<(Vec<String>, Vec<String>)> {
+    let first = chain.first()?;
+    let last = chain.last()?;
+    let input = format!("{}:{}", first.name, first.in_port);
+    let output = format!("{}:{}", last.name, last.out_port);
+    Some((vec![input], vec![output]))
 }
 
 /// Chaîne mono playback : EQ puis compresseur/limiter LV2 optionnels.

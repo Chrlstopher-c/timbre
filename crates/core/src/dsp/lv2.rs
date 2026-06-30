@@ -22,35 +22,42 @@ pub struct Lv2Uris {
 impl Default for Lv2Uris {
     fn default() -> Self {
         Self {
-            compressor: "http://zamaudio.com/lv2/zamcomp".into(),
-            limiter: "http://zamaudio.com/lv2/zamlimiter".into(),
+            // Variantes MONO (la chaîne playback est mono auto-dupliquée).
+            compressor: "urn:zamaudio:ZamComp".into(),
+            limiter: "http://lsp-plug.in/plugins/lv2/limiter_mono".into(),
             rnnoise: "https://github.com/werman/noise-suppression-for-voice#mono".into(),
-            noise_gate: "http://zamaudio.com/lv2/zamgate".into(),
+            noise_gate: "urn:zamaudio:ZamGate".into(),
         }
     }
 }
 
-const IN_PORT: &str = "Audio Input 1";
-const OUT_PORT: &str = "Audio Output 1";
-
-/// Node LV2 mono générique (1 in / 1 out) avec ports audio nommés zam-style.
-fn lv2_node(name: &str, uri: &str, control: serde_json::Value) -> ChainNode {
-    let value = json!({
+/// Node LV2 mono (1 in / 1 out). Les noms de ports audio diffèrent par plugin
+/// (zam : « Audio Input 1 » ; rnnoise : « Audio In 1 » ; lsp : « Input »).
+fn lv2_node(
+    name: &str,
+    uri: &str,
+    in_port: &str,
+    out_port: &str,
+    control: serde_json::Value,
+) -> ChainNode {
+    let mut value = json!({
         "type": "lv2",
         "name": name,
         "plugin": uri,
-        "label": uri,
-        "control": control
+        "label": uri
     });
+    if !control.is_null() {
+        value["control"] = control;
+    }
     ChainNode {
         name: name.into(),
         value,
-        in_port: IN_PORT.into(),
-        out_port: OUT_PORT.into(),
+        in_port: in_port.into(),
+        out_port: out_port.into(),
     }
 }
 
-/// Node compresseur LV2.
+/// Node compresseur LV2 (ZamComp mono).
 pub fn compressor(uris: &Lv2Uris, s: &CompressorSettings) -> ChainNode {
     let control = json!({
         "Threshold": s.threshold,
@@ -58,28 +65,26 @@ pub fn compressor(uris: &Lv2Uris, s: &CompressorSettings) -> ChainNode {
         "Attack": s.attack,
         "Release": s.release
     });
-    lv2_node("comp", &uris.compressor, control)
+    lv2_node("comp", &uris.compressor, "Audio Input 1", "Audio Output 1", control)
 }
 
-/// Node limiter LV2.
+/// Node limiter LV2 (lsp limiter_mono, réglages par défaut = brickwall).
 pub fn limiter(uris: &Lv2Uris) -> ChainNode {
-    lv2_node("limiter", &uris.limiter, json!({ "Limit": -1.0 }))
+    lv2_node("limiter", &uris.limiter, "Input", "Output", json!(null))
 }
 
-/// Node RNNoise (réduction de bruit micro).
+/// Node RNNoise (réduction de bruit micro). Contrôle laissé par défaut.
 pub fn rnnoise(uris: &Lv2Uris) -> ChainNode {
-    lv2_node(
-        "rnnoise",
-        &uris.rnnoise,
-        json!({ "VAD Threshold (%)": 50.0 }),
-    )
+    lv2_node("rnnoise", &uris.rnnoise, "Audio In 1", "Audio Out 1", json!(null))
 }
 
-/// Node noise gate micro.
+/// Node noise gate micro (ZamGate mono).
 pub fn noise_gate(uris: &Lv2Uris, threshold_db: f64) -> ChainNode {
     lv2_node(
         "gate",
         &uris.noise_gate,
+        "Audio Input 1",
+        "Audio Output 1",
         json!({ "Threshold": threshold_db }),
     )
 }

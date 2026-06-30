@@ -1,7 +1,7 @@
 //! Exécution des [`Action`] d'état vers PipeWire (rebuild, controls, volume).
 
-use timbre_core::dsp::{self, SINK_NODE_NAME};
-use timbre_core::pipewire;
+use timbre_core::dsp::{self, BuildOptions, SINK_NODE_NAME};
+use timbre_core::pipewire::{self, LoadedModule};
 use timbre_core::state::{db_to_linear, Action};
 use timbre_core::Result;
 use tracing::warn;
@@ -30,16 +30,47 @@ pub async fn apply_action(shared: &Shared, action: Action) -> Result<()> {
     }
 }
 
+/// Charge la chaîne demandée ; si le sink n'apparaît pas, dégrade vers EQ seul
+/// puis passthrough. Retourne le module qui a effectivement produit le sink.
+async fn load_with_fallback(opts: &BuildOptions) -> Result<LoadedModule> {
+    let safe_eq = BuildOptions {
+        eq_bands: opts.eq_bands.clone(),
+        ..Default::default()
+    };
+    let attempts = [opts.clone(), safe_eq, BuildOptions::default()];
+    let mut last: Option<LoadedModule> = None;
+    for (i, attempt) in attempts.iter().enumerate() {
+        let cfg = dsp::build_playback_chain(attempt);
+        if let Some(mut prev) = last.take() {
+            let _ = prev.unload().await;
+        }
+        let module = pipewire::load_filter_chain(&cfg.node_name, &cfg.args).await?;
+        if pipewire::node_exists(SINK_NODE_NAME).await {
+            if i > 0 {
+                warn!(attempt = i, "chaîne demandée non chargée, fallback appliqué");
+            }
+            return Ok(module);
+        }
+        last = Some(module);
+    }
+    last.ok_or_else(|| {
+        timbre_core::error::CoreError::PipeWire("aucune chaîne playback chargeable".into())
+    })
+}
+
 /// Régénère et recharge la chaîne playback depuis l'état courant.
+///
+/// Garantie : on ne perd jamais le sink. Si la chaîne demandée échoue à
+/// s'instancier (ex. combo LV2 non supporté), on retombe sur une chaîne sûre
+/// (EQ builtin seul) puis sur un passthrough, pour préserver l'audio.
 pub async fn rebuild_playback(shared: &Shared) -> Result<()> {
     let opts = shared.state.lock().await.build_options();
-    let cfg = dsp::build_playback_chain(&opts);
     {
         let mut loaded = shared.loaded.lock().await;
         if let Some(m) = loaded.playback.as_mut() {
             let _ = m.unload().await;
         }
-        let module = pipewire::load_filter_chain(&cfg.node_name, &cfg.args).await?;
+        let module = load_with_fallback(&opts).await?;
         loaded.playback = Some(module);
     }
     // Device ciblé : on lie explicitement la sortie traitée au matériel choisi.

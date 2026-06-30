@@ -57,20 +57,21 @@ impl AppState {
 
     /// Options de build playback dérivées du profil et des toggles.
     pub fn build_options(&self) -> BuildOptions {
+        // Le toggle est la seule source de vérité d'activation. HRTF requiert en
+        // plus un fichier HRIR (sinon rien à convoler).
         let eq_active = self.on(FeatureKey::Eq) || self.on(FeatureKey::Autoeq);
         let pb = &self.profile.playback;
-        let hrtf = self.on(FeatureKey::Hrtf) && pb.hrtf_enabled;
         BuildOptions {
             eq_bands: if eq_active {
                 pb.eq_bands.clone()
             } else {
                 Vec::new()
             },
-            hrtf_file: hrtf.then(|| pb.hrtf_file.clone()).flatten(),
+            hrtf_file: self.on(FeatureKey::Hrtf).then(|| pb.hrtf_file.clone()).flatten(),
             compressor: self
                 .on(FeatureKey::Compressor)
                 .then(|| pb.compressor.clone()),
-            limiter: self.on(FeatureKey::Limiter) && pb.limiter_enabled,
+            limiter: self.on(FeatureKey::Limiter),
             output_target: self.device.clone(),
             lv2: Default::default(),
         }
@@ -81,7 +82,7 @@ impl AppState {
         let mic = &self.profile.mic;
         MicOptions {
             eq_bands: mic.eq_bands.clone(),
-            rnnoise: self.on(FeatureKey::MicRnnoise) && mic.rnnoise,
+            rnnoise: self.on(FeatureKey::MicRnnoise),
             noise_gate_threshold: self
                 .on(FeatureKey::MicNoiseGate)
                 .then_some(mic.noise_gate_threshold),

@@ -1,14 +1,23 @@
 # Timbre — TODO
 
-## À éprouver sur la machine (intégration runtime)
-- [ ] Apply de bout en bout : UI → `apply_autoeq` sur un vrai casque → vérifier le node + l'écoute.
-- [ ] `set_control` à chaud : confirmer la syntaxe `pw-cli set-param … Props` sur le node Timbre,
-      ajuster si le param ne porte pas le nom attendu (`eq_band_N:Gain`).
-- [ ] Confirmer les URIs + noms de ports LV2 réellement installés (zam-plugins, ladspa-rnnoise,
-      mda gate) ; corriger les défauts dans `Lv2Uris` / `.env` si écart.
-- [ ] Lancer l'app Tauri native (`./start.sh`) et valider le pont webview ↔ daemon en vrai.
-- [ ] Vérifier l'unload propre des modules au `./stop.sh` (le socket n'était pas supprimé au SIGINT
-      lors du test — non bloquant, mais à fiabiliser dans le shutdown handler).
+## Limitation connue majeure — chaînage multi-LV2
+- [ ] **Chaîner ≥2 effets LV2 dans un seul filter-chain échoue** : les plugins zam/lsp ont un port
+      Sidechain qui, en milieu de chaîne, reste un input interne non connecté → PipeWire refuse tout
+      le graphe (« Could not load module »). Vérifié : 1 effet LV2 OK, 2 cassent (même en stéréo X2).
+      Un effet LV2 seul fonctionne ; le combo retombe en EQ-seul via le fallback (audio préservé).
+      **Vraie correction** : un module filter-chain séparé par effet (sidechain auto-exposé/ignoré),
+      chaînés via `pw-link`. Réécriture de l'architecture de chaîne — à faire proprement.
+
+## Fait cette session (validé runtime)
+- [x] EQ builtin fonctionnel (bq_peaking dans le graph, gains appliqués) — op `set_eq_bands` (jeu complet).
+- [x] Routing device : `set_device` lie la sortie au matériel choisi (pw-link explicite).
+- [x] URIs + ports LV2 corrigés (ZamComp/ZamGate « Audio Input 1 », rnnoise « Audio In 1 », lsp limiter_mono).
+- [x] Toggle = seule source de vérité (suppression du double-gate limiter_enabled/hrtf_enabled/mic.rnnoise).
+- [x] Fallback chaîne : si le combo demandé échoue → EQ-seul puis passthrough, le sink ne disparaît jamais.
+
+## À éprouver / finir
+- [ ] Lancer l'app Tauri native (`./start.sh`) et valider le pont webview ↔ daemon en vrai (UI complète).
+- [ ] HRTF : fournir un sous-ensemble HRIR SADIE II dans `hrtf/` (dossier vide) + mapping canal.
 
 ## MVP — reste fonctionnel
 - [ ] Source micro virtuelle dans le daemon (RNNoise + gate réellement insérés sur la capture).

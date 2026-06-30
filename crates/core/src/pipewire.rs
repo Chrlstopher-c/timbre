@@ -57,6 +57,11 @@ pub async fn is_pipewire_running() -> bool {
     run("pw-cli", &["info", "0"]).await.is_ok()
 }
 
+/// Vrai si un node de ce `node.name` est enregistré côté PipeWire.
+pub async fn node_exists(node_name: &str) -> bool {
+    resolve_node_id(node_name).await.is_ok()
+}
+
 /// Nom du sink par défaut courant (`pactl get-default-sink`).
 pub async fn default_sink() -> Option<String> {
     run("pactl", &["get-default-sink"])
