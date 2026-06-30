@@ -1,6 +1,6 @@
 # Timbre — État
 
-_MAJ : 2026-06-30 — build autonome initial._
+_MAJ : 2026-06-30 — chaînes DSP réelles validées runtime (P0→P4)._
 
 ## Quoi
 
@@ -10,41 +10,42 @@ Stack : Tauri v2 (React/TS/Tailwind + Rust) + daemon `timbred` (tokio) + PipeWir
 
 ## Où on en est
 
-MVP scaffoldé et **validé statiquement + runtime de base**. Tout compile, l'UI rend, le daemon
-parle réellement à PipeWire.
+MVP **fonctionnel, validé au runtime sur la vraie machine** (PipeWire 1.6.6 + EasyEffects en parallèle).
+Toutes les chaînes DSP se chargent réellement, sink/source vivants, cohabitation EE respectée.
 
-### Validé (réellement testé cette session)
-- `cargo check --workspace` : 0 erreur / 0 warning. `cargo test -p timbre_core` : **15 passed**.
-- `bun run build` (ui) : 0 erreur, `dist/` généré (288 kB JS gz 94 kB).
-- **Front rendu** via Vite + Playwright : screenshot `logs/screenshots/01-main.png`, **0 erreur console/page**.
-  Mock de dev actif → UI complète sans daemon (badge « mode démo »).
-- **Daemon runtime** : `timbred` écoute le socket `$XDG_RUNTIME_DIR/timbre.sock`. Ops `status`,
-  `list_devices`, `list_profiles` testées via client Python → réponses JSON correctes.
-  `list_devices` renvoie les **vrais devices PipeWire** de la machine.
-- **Filter-chain PipeWire réel** : `module-filter-chain` builtin `bq_peaking` chargé → node
-  `timbre_test_sink` stéréo 48 kHz visible dans `pw-dump`, **sans voler le default sink**,
-  cohabitation EasyEffects OK. Mécanisme du cœur DSP prouvé.
+### Validé runtime cette session
+- **Empilage multi-LV2 (P0)** : EQ builtin + compresseur (ZamComp) + limiteur (lsp) **simultanés**
+  dans un seul filter-chain, sink vivant, zéro fallback. Cause racine corrigée : PipeWire référence
+  ports ET contrôles LV2 par leur **symbol** (`lv2_audio_in_1`, `thr`…), pas leur Name ; le port
+  audio **sidechain** de ZamComp/ZamGate doit être alimenté.
+- **Source micro réelle (P1)** : `timbre_mic_source` exposée avec RNNoise + ZamGate, sélectionnable
+  comme micro système. Fix : échappement `#` → `#` pour l'URI werman (cassait le parser SPA-JSON).
+- **HRTF binaural (P2)** : convolver 2×2 chargé avec HRIR réel `hrtf/kemar_binaural.wav` (extrait du
+  SOFA MIT KEMAR, ±30°). Op `set_hrtf_file` de bout en bout, résolution de chemin relatif côté daemon.
+- **Robustesse (P3)** : SIGTERM → `unload_all` + socket retiré (0 résiduel) ; `stop.sh` rattrape les
+  orphelins `pw-cli` d'un SIGKILL. Crate Tauri compile, UI bundle OK.
+- **Daemon source de vérité (P4)** : op `get_profile` ; le bootstrap UI adopte le profil du daemon
+  au lieu d'inventer des bandes par défaut (fin de la désync chaîne/affichage).
+- `cargo test -p timbre_core` : **19 passed**. EQ, routing device, master gain validés runtime.
 
-### Câblé mais NON éprouvé au runtime (à valider sur ta machine)
-- **Apply EQ/HRTF/compresseur via le daemon de bout en bout** (UI → command → socket → pw-cli).
-  Le mécanisme filter-chain est prouvé isolément ; le pont complet depuis l'UI reste à exercer.
-- **`set_control` à chaud** (modif d'une bande EQ sans reload) : syntaxe `pw-cli set-param … Props`
-  à confirmer sur le vrai node.
-- **Plugins LV2** (zam-plugins / ladspa-rnnoise / mda gate) : URIs + noms de ports = valeurs par
-  défaut. Dégradés sans panic si absent, mais à confirmer selon ce qui est installé.
-- **Matrice HRTF** : mapping canal HRIR→IR (LL/LR/RL/RR) = convention à ajuster au set SADIE II réel.
-- **Chaîne micro** : core prêt (`build_mic_chain`), mais le daemon ne crée pas encore de source
-  micro virtuelle — les toggles micro déclenchent un rebuild playback uniquement.
-- **App Tauri packagée** : compile, jamais lancée en fenêtre native ici (pas de webview dans l'env).
+### Différé (décision explicite, non bloquant)
+- **VU-mètre réel** : encore un mock UI. Un peak meter live exige un canal de streaming continu
+  daemon→UI (le protocole socket ne pousse qu'en réponse à une requête). Feature d'infra à part.
+- **Persistance du device** : profils save/load OK ; le device sélectionné n'est pas persisté
+  (nécessite un settings-store ou un champ device au contrat profil — décision à prendre).
+- **Lancement natif `./start.sh`** : prêt, jamais lancé ici (rendu visuel = validation de Chris).
+- **Lien micro→matériel brut** : la source capte depuis `easyeffects_source` (défaut système) via
+  autoconnect, pas le matériel brut. Lien explicite + sélecteur device micro = symétrique du playback.
 
 ## Décisions structurantes
-- **Builtin d'abord** : EQ + HRTF via nodes builtin PipeWire (`bq_*`, `convolver`), zéro dépendance,
-  zero-copy. LV2 réservé au compresseur/limiter/RNNoise et toujours dégradable.
+- **Builtin d'abord** : EQ + HRTF via nodes builtin PipeWire (`bq_*`, `convolver`), zéro dépendance.
+  LV2 réservé au compresseur/limiter/RNNoise/gate, toujours dégradable (fallback EQ→passthrough).
+- **Ports/contrôles LV2 = symbols** (jamais les Names) ; sidechain zam alimenté dans `link_chain`.
 - **Daemon = owner unique de l'état**. UI et src-tauri ne mutent jamais PipeWire directement.
-- **Cohabitation stricte** : sink nommé `Timbre Sink`, jamais de vol du default sink, unload au stop.
-- Noms d'op socket (`status`, `set_toggle`…) ≠ noms de commands Tauri (`daemon_status`…) : src-tauri
-  fait la traduction. Vérifié concordant.
+- **Cohabitation stricte** : sink `Timbre Sink`/`timbre_sink`, jamais de vol du default sink, unload au stop.
+- Routing explicite via `pw-link` (ignore l'autoconnect wireplumber, contourne l'interposition EE).
+- Noms d'op socket ≠ noms de commands Tauri : src-tauri traduit (concordance vérifiée).
 
 ## Prochaines étapes — voir TODO.md
-Brancher l'apply de bout en bout sur un vrai casque, fournir des HRIR SADIE II, confirmer les
-URIs LV2 installées, ajouter la source micro virtuelle.
+Lancer `./start.sh` et valider le rendu natif ; décider VU streaming vs persistance device ;
+lien micro matériel brut si le double-traitement EE gêne.

@@ -15,6 +15,7 @@ import { getClient } from "../services/tauri-client";
 export interface PipeWireApi {
   connect: () => Promise<{ connected: boolean }>;
   status: () => Promise<DaemonStatus>;
+  getProfile: () => Promise<Profile>;
   listDevices: () => Promise<AudioDevice[]>;
   setDevice: (name: string | null) => Promise<void>;
   setToggle: (feature: FeatureKey, enabled: boolean) => Promise<void>;
@@ -36,6 +37,7 @@ export function usePipeWire(): PipeWireApi {
     return {
       connect: () => client.invoke("daemon_connect", undefined),
       status: () => client.invoke("daemon_status", undefined),
+      getProfile: () => client.invoke("get_profile", undefined),
       listDevices: () => client.invoke("list_devices", undefined),
       setDevice: (name) => client.invoke("set_device", { name }),
       setToggle: (feature, enabled) => client.invoke("set_toggle", { feature, enabled }),

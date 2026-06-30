@@ -81,6 +81,8 @@ timbre/
 │       └── lib/logger.ts           Logger webview central
 │
 ├── profiles/                       Profils JSON built-in (Default, Gaming Focus, Music)
-├── hrtf/                           Fichiers HRIR .wav SADIE II (vide — à fournir)
+├── hrtf/                           Fichiers HRIR .wav (4 canaux LL/LR/RL/RR)
+│   ├── kemar_binaural.wav          HRIR MIT KEMAR ±30° extrait du SOFA libmysofa
+│   └── README.md                   Provenance + mapping canaux + ajout d'un set
 └── logs/                           Créé/reset par start.sh ; screenshots/ pour les captures
 ```

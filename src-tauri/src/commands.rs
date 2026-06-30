@@ -21,6 +21,11 @@ pub async fn daemon_status(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
+pub async fn get_profile(app: AppHandle) -> Result<Value, String> {
+    send_request(&app, "get_profile", Value::Null).await
+}
+
+#[tauri::command]
 pub async fn list_devices(app: AppHandle) -> Result<Value, String> {
     send_request(&app, "list_devices", Value::Null).await
 }

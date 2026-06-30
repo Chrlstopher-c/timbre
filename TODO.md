@@ -1,37 +1,33 @@
 # Timbre — TODO
 
-## Limitation connue majeure — chaînage multi-LV2
-- [ ] **Chaîner ≥2 effets LV2 dans un seul filter-chain échoue** : les plugins zam/lsp ont un port
-      Sidechain qui, en milieu de chaîne, reste un input interne non connecté → PipeWire refuse tout
-      le graphe (« Could not load module »). Vérifié : 1 effet LV2 OK, 2 cassent (même en stéréo X2).
-      Un effet LV2 seul fonctionne ; le combo retombe en EQ-seul via le fallback (audio préservé).
-      **Vraie correction** : un module filter-chain séparé par effet (sidechain auto-exposé/ignoré),
-      chaînés via `pw-link`. Réécriture de l'architecture de chaîne — à faire proprement.
+## Fait & validé runtime (P0→P4, session 2026-06-30)
+- [x] **Empilage multi-LV2** : EQ + comp + limiter simultanés. Cause racine = symbols LV2 (pas Names)
+      + alimentation du port audio sidechain zam. Plus de « Could not load module ».
+- [x] **Source micro réelle** : `timbre_mic_source` (RNNoise + ZamGate), `Action::RebuildMic`.
+- [x] **Fix `#` SPA-JSON** : URI werman échappée `#` → `#` dans `load_filter_chain`.
+- [x] **HRTF binaural** : convolver 2×2 + HRIR KEMAR réel, op `set_hrtf_file` bout en bout.
+- [x] **Robustesse** : socket retiré au SIGTERM, `stop.sh` rattrape les orphelins SIGKILL.
+- [x] **`get_profile`** : daemon source de vérité au bootstrap (fin de la désync UI).
+- [x] EQ builtin, routing device (`pw-link` explicite), master gain, fallback chaîne.
 
-## Fait cette session (validé runtime)
-- [x] EQ builtin fonctionnel (bq_peaking dans le graph, gains appliqués) — op `set_eq_bands` (jeu complet).
-- [x] Routing device : `set_device` lie la sortie au matériel choisi (pw-link explicite).
-- [x] URIs + ports LV2 corrigés (ZamComp/ZamGate « Audio Input 1 », rnnoise « Audio In 1 », lsp limiter_mono).
-- [x] Toggle = seule source de vérité (suppression du double-gate limiter_enabled/hrtf_enabled/mic.rnnoise).
-- [x] Fallback chaîne : si le combo demandé échoue → EQ-seul puis passthrough, le sink ne disparaît jamais.
+## À éprouver (sur ta machine, rendu = toi)
+- [ ] Lancer `./start.sh` et valider le pont webview ↔ daemon en vrai + le rendu natif.
+- [ ] Écoute : compresseur/limiteur, débruitage micro RNNoise, externalisation HRTF.
 
-## À éprouver / finir
-- [ ] Lancer l'app Tauri native (`./start.sh`) et valider le pont webview ↔ daemon en vrai (UI complète).
-- [ ] HRTF : fournir un sous-ensemble HRIR SADIE II dans `hrtf/` (dossier vide) + mapping canal.
-
-## MVP — reste fonctionnel
-- [ ] Source micro virtuelle dans le daemon (RNNoise + gate réellement insérés sur la capture).
-- [ ] Fournir un sous-ensemble HRIR SADIE II dans `hrtf/` + ajuster le mapping canal de la matrice.
-- [ ] Indicateur de niveau (VU) alimenté par de vraies valeurs PipeWire (peak meter), pas le mock.
-- [ ] Persistance du device sélectionné dans le profil actif.
+## Différé — décision d'infra à prendre
+- [ ] **VU-mètre réel** (peak meter live) : nécessite un canal de streaming continu daemon→UI.
+      Aujourd'hui mock. Choix : push périodique via le socket vs nouvelle voie événementielle.
+- [ ] **Persistance du device** sélectionné : settings-store ou champ device au contrat profil.
+- [ ] **Lien micro → matériel brut** + sélecteur device micro (éviter l'interposition EasyEffects),
+      symétrique de `link_output_to_device`.
 
 ## Post-MVP (spec)
 - [ ] Per-app routing (profil par application).
 - [ ] Room correction (mesure micro → EQ de correction).
-- [ ] Fine-tuning HRTF (sélection HRIR par morphologie).
-- [ ] Export config vers EasyEffects (interop).
-- [ ] Presets communautaires (sync repo).
+- [ ] Fine-tuning HRTF (sélection HRIR par morphologie), sets SADIE II additionnels.
+- [ ] Export config vers EasyEffects (interop). Presets communautaires (sync repo).
 
 ## Dette / qualité
-- [ ] `/lint` sur le workspace + ui une fois l'intégration runtime stabilisée.
-- [ ] Tests d'intégration daemon (spawn timbred + client socket) en CI locale.
+- [ ] Linter standards (`lint_standards.py`) cloué à `/home/trinity` (parents[1]) → ne peut pas
+      cibler `/mnt/projects` ; vérif standards faite à la main (0 fichier >500 l, 0 `any`, unwrap = tests).
+- [ ] Tests d'intégration daemon (spawn `timbred` + client socket) en CI locale.

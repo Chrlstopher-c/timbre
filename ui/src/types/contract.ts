@@ -80,6 +80,7 @@ export type EqTarget = "playback" | "mic";
 export interface CommandMap {
   daemon_connect: { params: undefined; result: { connected: boolean } };
   daemon_status: { params: undefined; result: DaemonStatus };
+  get_profile: { params: undefined; result: Profile };
   list_devices: { params: undefined; result: AudioDevice[] };
   set_device: { params: { name: string | null }; result: void };
   set_toggle: { params: { feature: FeatureKey; enabled: boolean }; result: void };

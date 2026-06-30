@@ -78,6 +78,8 @@ export class MockClient {
         return Promise.resolve({ connected: true });
       case "daemon_status":
         return Promise.resolve(this.status());
+      case "get_profile":
+        return Promise.resolve(this.profile);
       case "list_devices":
         return Promise.resolve(MOCK_DEVICES);
       case "list_profiles":

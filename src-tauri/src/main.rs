@@ -18,6 +18,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::daemon_connect,
             commands::daemon_status,
+            commands::get_profile,
             commands::list_devices,
             commands::set_toggle,
             commands::set_device,

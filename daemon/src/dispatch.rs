@@ -22,6 +22,7 @@ pub async fn handle(req: &Request, shared: &Shared, tx: &Tx) -> std::result::Res
 async fn route(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> {
     match req.op.as_str() {
         "status" => status(shared).await,
+        "get_profile" => get_profile(shared).await,
         "list_devices" => to_value(pipewire::list_devices().await?),
         "list_profiles" => to_value(profile::list_profiles()?),
         "set_toggle" => set_toggle(req, shared).await,
@@ -62,6 +63,13 @@ fn step(op: &str, label: &str, percent: u8) -> ProgressEvent {
 async fn status(shared: &Shared) -> Result<Value> {
     let s = shared.state.lock().await;
     Ok(json!({ "connected": true, "activeProfile": s.profile.name, "device": s.device }))
+}
+
+/// Profil courant complet : le daemon est la source de vérité au bootstrap (l'UI
+/// ne doit pas inventer ses bandes EQ via un profil par défaut local).
+async fn get_profile(shared: &Shared) -> Result<Value> {
+    let s = shared.state.lock().await;
+    to_value(s.profile.clone())
 }
 
 #[derive(Deserialize)]

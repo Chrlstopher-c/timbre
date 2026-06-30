@@ -56,7 +56,14 @@ export function useTimbre(): TimbreController {
   profileRef.current = profile;
 
   useEffect(() => {
-    void bootstrap(api, { setReady, setStatus, setDevices, setSelectedDevice, setProfileNames });
+    void bootstrap(api, {
+      setReady,
+      setStatus,
+      setDevices,
+      setSelectedDevice,
+      setProfileNames,
+      setProfile,
+    });
   }, [api]);
 
   const withRollback = useCallback(
@@ -247,6 +254,7 @@ interface BootstrapSetters {
   setDevices: (v: AudioDevice[]) => void;
   setSelectedDevice: (v: string) => void;
   setProfileNames: (v: string[]) => void;
+  setProfile: (v: Profile) => void;
 }
 
 async function bootstrap(
@@ -255,12 +263,16 @@ async function bootstrap(
 ): Promise<void> {
   try {
     await api.connect();
-    const [status, devices, names] = await Promise.all([
+    // Le daemon est la source de vérité : on adopte son profil plutôt que d'inventer
+    // des bandes EQ par défaut côté UI (évite toute désync chaîne/affichage).
+    const [status, profile, devices, names] = await Promise.all([
       api.status(),
+      api.getProfile(),
       api.listDevices(),
       api.listProfiles(),
     ]);
     set.setStatus(status);
+    set.setProfile(profile);
     set.setDevices(devices);
     set.setProfileNames(names);
     const def = devices.find((d) => d.isDefault) ?? devices[0];
