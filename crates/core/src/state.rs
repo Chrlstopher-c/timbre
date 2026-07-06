@@ -58,22 +58,22 @@ impl AppState {
     }
 
     /// Options de build playback dérivées du profil et des toggles.
+    ///
+    /// EQ/compresseur/limiter sont toujours passés à la topologie (nodes
+    /// toujours présents dès qu'il y a des bandes ou par défaut pour
+    /// comp/limiter) : seuls les `*_enabled` changent, pour la valeur
+    /// *initiale* des controls. Activer/désactiver ensuite ne rebuild plus
+    /// (cf. `set_toggle`). HRTF reste structurel (swap du convolver).
     pub fn build_options(&self) -> BuildOptions {
-        // Le toggle est la seule source de vérité d'activation. HRTF requiert en
-        // plus un fichier HRIR (sinon rien à convoler).
         let eq_active = self.on(FeatureKey::Eq) || self.on(FeatureKey::Autoeq);
         let pb = &self.profile.playback;
         BuildOptions {
-            eq_bands: if eq_active {
-                pb.eq_bands.clone()
-            } else {
-                Vec::new()
-            },
+            eq_bands: pb.eq_bands.clone(),
+            eq_enabled: eq_active,
             hrtf_file: self.on(FeatureKey::Hrtf).then(|| pb.hrtf_file.clone()).flatten(),
-            compressor: self
-                .on(FeatureKey::Compressor)
-                .then(|| pb.compressor.clone()),
-            limiter: self.on(FeatureKey::Limiter),
+            compressor: pb.compressor.clone(),
+            compressor_enabled: self.on(FeatureKey::Compressor),
+            limiter_enabled: self.on(FeatureKey::Limiter),
             output_target: self.device.clone(),
             lv2: Default::default(),
         }
@@ -92,14 +92,35 @@ impl AppState {
         }
     }
 
-    /// Active/désactive une feature. Une feature micro rebuild la source micro,
-    /// une feature playback rebuild la chaîne de sortie.
+    /// Active/désactive une feature.
+    ///
+    /// EQ/compresseur/limiter sont toujours présents dans la topologie
+    /// (cf. `build_options`) : leur toggle passe par un control à chaud, sans
+    /// démonter le sink (évite la coupure audible qui met en pause les
+    /// lecteurs comme Spotify). HRTF (swap de convolver) et le micro restent
+    /// structurels et rebuild.
     pub fn set_toggle(&mut self, feature: FeatureKey, enabled: bool) -> Action {
         self.profile.toggles.insert(feature, enabled);
-        if is_mic_feature(feature) {
-            Action::RebuildMic
-        } else {
-            Action::Rebuild
+        match feature {
+            FeatureKey::Eq | FeatureKey::Autoeq => {
+                let eq_active = self.on(FeatureKey::Eq) || self.on(FeatureKey::Autoeq);
+                Action::Controls(eq_bypass_controls(&self.profile.playback.eq_bands, eq_active))
+            }
+            FeatureKey::Compressor => {
+                let ratio = if enabled { self.profile.playback.compressor.ratio } else { 1.0 };
+                Action::Controls(vec![ControlUpdate {
+                    node: "comp".into(),
+                    port: "rat".into(),
+                    value: ratio,
+                }])
+            }
+            FeatureKey::Limiter => Action::Controls(vec![ControlUpdate {
+                node: "limiter".into(),
+                port: "enabled".into(),
+                value: if enabled { 1.0 } else { 0.0 },
+            }]),
+            _ if is_mic_feature(feature) => Action::RebuildMic,
+            _ => Action::Rebuild,
         }
     }
 
@@ -152,10 +173,15 @@ impl AppState {
         }
     }
 
-    /// Met à jour les réglages du compresseur : rebuild.
+    /// Met à jour les réglages du compresseur. Node LV2 déjà chargé (topologie
+    /// inchangée) -> control ports à chaud ; sinon rebuild (active le plugin).
     pub fn set_compressor(&mut self, settings: CompressorSettings) -> Action {
-        self.profile.playback.compressor = settings;
-        Action::Rebuild
+        self.profile.playback.compressor = settings.clone();
+        if self.profile.toggles.get(&FeatureKey::Compressor).copied().unwrap_or(false) {
+            Action::Controls(compressor_controls(&settings))
+        } else {
+            Action::Rebuild
+        }
     }
 
     /// Définit le fichier HRIR `.wav` de spatialisation (`None` = aucun) : rebuild.
@@ -174,6 +200,32 @@ impl AppState {
 /// Vrai si la feature appartient à la chaîne micro (source virtuelle).
 fn is_mic_feature(feature: FeatureKey) -> bool {
     matches!(feature, FeatureKey::MicRnnoise | FeatureKey::MicNoiseGate)
+}
+
+/// Neutralise (`enabled=false` -> Gain=0) ou restaure chaque bande EQ déjà
+/// chargée, sans toucher à la topologie (toggle EQ à chaud).
+fn eq_bypass_controls(bands: &[EqBand], enabled: bool) -> Vec<ControlUpdate> {
+    bands
+        .iter()
+        .enumerate()
+        .map(|(i, band)| ControlUpdate {
+            node: dsp::eq_band_node(i),
+            port: "Gain".into(),
+            value: if enabled { band.gain } else { 0.0 },
+        })
+        .collect()
+}
+
+/// Control ports du compresseur LV2 (symbols ZamComp : thr/rat/att/rel).
+fn compressor_controls(s: &CompressorSettings) -> Vec<ControlUpdate> {
+    [("thr", s.threshold), ("rat", s.ratio), ("att", s.attack), ("rel", s.release)]
+        .into_iter()
+        .map(|(port, value)| ControlUpdate {
+            node: "comp".into(),
+            port: port.into(),
+            value,
+        })
+        .collect()
 }
 
 /// Control ports d'une bande EQ playback (Freq/Q/Gain) pour un index donné.
@@ -205,7 +257,9 @@ mod tests {
     use crate::types::BandType;
 
     #[test]
-    fn toggle_off_drops_eq_bands() {
+    fn eq_toggle_off_keeps_topology_but_marks_disabled() {
+        // Les bandes restent dans la topologie (pas de rebuild sur toggle) ;
+        // seul `eq_enabled` change, et le toggle renvoie un control à chaud.
         let mut s = AppState::default();
         s.profile.playback.eq_bands.push(EqBand {
             freq: 100.0,
@@ -213,16 +267,28 @@ mod tests {
             q: 1.0,
             band_type: BandType::Peak,
         });
-        s.set_toggle(FeatureKey::Eq, false);
+        let action = s.set_toggle(FeatureKey::Eq, false);
         s.set_toggle(FeatureKey::Autoeq, false);
-        assert!(s.build_options().eq_bands.is_empty());
+        assert!(!s.build_options().eq_bands.is_empty());
+        assert!(!s.build_options().eq_enabled);
+        match action {
+            Action::Controls(c) => assert_eq!(c[0].value, 0.0),
+            other => panic!("attendu Controls, eu {other:?}"),
+        }
     }
 
     #[test]
     fn mic_toggle_rebuilds_mic_chain() {
         let mut s = AppState::default();
         assert_eq!(s.set_toggle(FeatureKey::MicRnnoise, true), Action::RebuildMic);
-        assert_eq!(s.set_toggle(FeatureKey::Compressor, true), Action::Rebuild);
+        match s.set_toggle(FeatureKey::Compressor, true) {
+            Action::Controls(c) => assert_eq!(c, vec![ControlUpdate {
+                node: "comp".into(),
+                port: "rat".into(),
+                value: s.profile.playback.compressor.ratio,
+            }]),
+            other => panic!("attendu Controls, eu {other:?}"),
+        }
         assert_eq!(
             s.set_eq_bands(EqTarget::Mic, Vec::new()),
             Action::RebuildMic

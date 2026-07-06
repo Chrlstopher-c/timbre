@@ -1,6 +1,6 @@
 // Visualisation courbe EQ temps réel : réponse cumulée des biquads (échelle log),
 // bandes draggables (x=fréquence, y=gain), molette = Q. Rendu SVG direct.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EqBand } from "../types/contract";
 import { sampleResponse } from "../services/eq-response";
 import {
@@ -29,6 +29,8 @@ interface EQGraphProps {
   accentVar?: string;
 }
 
+const NEW_BAND_Q = 1.0;
+
 interface Paths {
   curve: string;
   area: string;
@@ -51,6 +53,33 @@ export function EQGraph({ bands, onChange, onCommit, accentVar = "--c-accent" }:
   const paths = useMemo(() => buildPaths(bands), [bands]);
   const stroke = `rgb(var(${accentVar}))`;
 
+  // "Latest ref" pour le listener natif ci-dessous : évite les closures figées
+  // sans réattacher le listener (et sa passivité) à chaque rendu.
+  const latest = useRef({ bands, onChange, onCommit });
+  latest.current = { bands, onChange, onCommit };
+
+  // React attache onWheel en mode passif par défaut : preventDefault() y est
+  // silencieusement ignoré (constaté sous WebKitGTK), d'où le scroll de la
+  // molette de Q qui fuyait vers la page. Listener natif { passive: false }.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onNativeWheel = (ev: WheelEvent): void => {
+      const target = ev.target as Element | null;
+      const bandEl = target?.closest("[data-band-index]");
+      if (!bandEl) return;
+      ev.preventDefault();
+      const index = Number(bandEl.getAttribute("data-band-index"));
+      const { bands: b, onChange: change, onCommit: commit } = latest.current;
+      const dir = ev.deltaY > 0 ? -1 : 1;
+      const q = clamp(b[index].q * (1 + dir * 0.12), Q_MIN, Q_MAX);
+      change(b.map((band, i) => (i === index ? { ...band, q } : band)));
+      commit(index);
+    };
+    svg.addEventListener("wheel", onNativeWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onNativeWheel);
+  }, []);
+
   function pointerToBand(clientX: number, clientY: number): { freq: number; gain: number } | null {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return null;
@@ -66,13 +95,6 @@ export function EQGraph({ bands, onChange, onCommit, accentVar = "--c-accent" }:
     onChange(bands.map((b, i) => (i === index ? { ...b, freq: next.freq, gain: next.gain } : b)));
   }
 
-  function handleWheel(index: number, ev: React.WheelEvent): void {
-    const dir = ev.deltaY > 0 ? -1 : 1;
-    const q = clamp(bands[index].q * (1 + dir * 0.12), Q_MIN, Q_MAX);
-    onChange(bands.map((b, i) => (i === index ? { ...b, q } : b)));
-    onCommit(index);
-  }
-
   function startDrag(index: number, ev: React.PointerEvent): void {
     ev.currentTarget.setPointerCapture(ev.pointerId);
     setActive(index);
@@ -83,6 +105,22 @@ export function EQGraph({ bands, onChange, onCommit, accentVar = "--c-accent" }:
       setActive(null);
       onCommit(index);
     }
+  }
+
+  // index=-1 signale au parent un changement de topologie (ajout/suppression) :
+  // le nombre de bandes change, la chaîne doit être rebuild, pas juste un control
+  // à chaud (cf. onCommit(index >= 0) pour l'édition d'une bande existante).
+  function addBand(ev: React.MouseEvent): void {
+    const point = pointerToBand(ev.clientX, ev.clientY);
+    if (!point) return;
+    onChange([...bands, { freq: point.freq, gain: point.gain, q: NEW_BAND_Q, type: "peak" as const }]);
+    onCommit(-1);
+  }
+
+  function removeBand(index: number, ev: React.MouseEvent): void {
+    ev.stopPropagation();
+    onChange(bands.filter((_, i) => i !== index));
+    onCommit(-1);
   }
 
   return (
@@ -134,8 +172,10 @@ export function EQGraph({ bands, onChange, onCommit, accentVar = "--c-accent" }:
           );
         })}
 
-        <path d={paths.area} fill="url(#eqFill)" />
-        <path d={paths.curve} fill="none" stroke={stroke} strokeWidth={2.4} strokeLinejoin="round" />
+        <rect x={0} y={0} width={VIEW_W} height={VIEW_H} fill="transparent" onDoubleClick={addBand} />
+
+        <path d={paths.area} fill="url(#eqFill)" pointerEvents="none" />
+        <path d={paths.curve} fill="none" stroke={stroke} strokeWidth={2.4} strokeLinejoin="round" pointerEvents="none" />
 
         {bands.map((band, index) => {
           const cx = freqToX(band.freq, VIEW_W);
@@ -151,10 +191,11 @@ export function EQGraph({ bands, onChange, onCommit, accentVar = "--c-accent" }:
                 fillOpacity={isActive ? 0.18 : 0.1}
                 stroke={stroke}
                 strokeWidth={1.5}
+                data-band-index={index}
                 onPointerDown={(e) => startDrag(index, e)}
                 onPointerMove={(e) => handleMove(index, e)}
                 onPointerUp={() => endDrag(index)}
-                onWheel={(e) => handleWheel(index, e)}
+                onDoubleClick={(e) => removeBand(index, e)}
               />
               <circle cx={cx} cy={cy} r={3.2} fill={stroke} pointerEvents="none" />
               {isActive && (

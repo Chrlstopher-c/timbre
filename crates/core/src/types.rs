@@ -45,7 +45,7 @@ pub struct EqBand {
 }
 
 /// Réglages du compresseur (LV2, dégradable si absent).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CompressorSettings {
     pub threshold: f64,
     pub ratio: f64,

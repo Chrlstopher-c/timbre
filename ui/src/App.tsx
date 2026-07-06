@@ -63,7 +63,7 @@ export default function App(): JSX.Element {
                 onCommit={t.commitPlaybackBand}
               />
               <p className="mt-3 text-[11px] text-txt-mute">
-                Glisse une bande (x = fréquence, y = gain) · molette = facteur Q.
+                Double-clic pour ajouter/supprimer une bande · glisse (x = fréquence, y = gain) · molette = facteur Q.
               </p>
             </Panel>
 

@@ -8,6 +8,7 @@ use timbre_core::state::EqTarget;
 use timbre_core::types::{CompressorSettings, EqBand, FeatureKey, ProgressEvent, Request};
 use timbre_core::{autoeq, autoeq_index, pipewire, profile, Result};
 use tokio::sync::mpsc::UnboundedSender;
+use tracing::warn;
 
 use crate::exec;
 use crate::shared::Shared;
@@ -35,7 +36,7 @@ async fn route(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> {
         "search_autoeq" => search_autoeq(req).await,
         "apply_autoeq" => apply_autoeq(req, shared, tx).await,
         "load_profile" => load_profile(req, shared, tx).await,
-        "save_profile" => save_profile(req).await,
+        "save_profile" => save_profile(req, shared).await,
         other => Err(CoreError::NotFound(format!("op inconnue: {other}"))),
     }
 }
@@ -96,7 +97,22 @@ async fn set_device(req: &Request, shared: &Shared) -> Result<Value> {
     let p: DeviceParams = param(req)?;
     let action = shared.state.lock().await.set_device(p.name);
     exec::apply_action(shared, action).await?;
+    persist_app_state(shared).await;
     Ok(Value::Null)
+}
+
+/// Sauvegarde le device + profil actif pour les restaurer au prochain
+/// démarrage du daemon (best-effort, jamais fatal pour l'op en cours).
+async fn persist_app_state(shared: &Shared) {
+    let s = shared.state.lock().await;
+    let state = profile::AppPersisted {
+        last_profile: Some(s.profile.name.clone()),
+        device: s.device.clone(),
+    };
+    drop(s);
+    if let Err(e) = profile::save_app_state(&state) {
+        warn!(error = %e, "persistance app_state dégradée");
+    }
 }
 
 #[derive(Deserialize)]
@@ -283,6 +299,7 @@ async fn load_profile(req: &Request, shared: &Shared, tx: &Tx) -> Result<Value> 
     exec::apply_action(shared, action).await?;
     // Un profil porte aussi l'état micro ; on régénère la source en conséquence.
     exec::rebuild_mic(shared).await?;
+    persist_app_state(shared).await;
     emit(
         tx,
         ProgressEvent::Done {
@@ -297,8 +314,13 @@ struct SaveParams {
     profile: timbre_core::types::Profile,
 }
 
-async fn save_profile(req: &Request) -> Result<Value> {
+async fn save_profile(req: &Request, shared: &Shared) -> Result<Value> {
     let p: SaveParams = param(req)?;
     profile::save_profile(&p.profile)?;
+    // Le profil sauvegardé devient l'actif côté daemon (même contenu que ce qui
+    // tourne déjà, seul le nom peut changer sur un "save as") : la persistance
+    // au prochain démarrage doit pointer sur ce nom, pas l'ancien.
+    shared.state.lock().await.profile = p.profile;
+    persist_app_state(shared).await;
     Ok(Value::Null)
 }

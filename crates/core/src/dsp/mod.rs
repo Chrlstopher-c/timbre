@@ -35,15 +35,23 @@ pub struct ChainNode {
 }
 
 /// Options de construction de la chaîne playback.
+///
+/// EQ/compresseur/limiter sont désormais **toujours** présents dans la
+/// topologie dès qu'ils ont une raison d'exister (bandes non vides ; nodes
+/// comp/limiter systématiques) : activer/désactiver une feature ne doit pas
+/// démonter le sink (coupe le son, met en pause les lecteurs comme Spotify).
+/// Les booléens `*_enabled` pilotent uniquement la valeur *initiale* des
+/// controls (gain neutre / ratio 1:1 / limiter désactivé) — le toggle
+/// runtime passe ensuite par une mise à jour de control à chaud, pas un rebuild.
 #[derive(Debug, Clone, Default)]
 pub struct BuildOptions {
     pub eq_bands: Vec<EqBand>,
+    pub eq_enabled: bool,
     /// Chemin HRIR `.wav` ; `Some` active le graphe stéréo HRTF.
     pub hrtf_file: Option<String>,
-    /// Compresseur LV2 (déjà filtré par disponibilité du plugin).
-    pub compressor: Option<CompressorSettings>,
-    /// Limiter LV2 (déjà filtré par disponibilité).
-    pub limiter: bool,
+    pub compressor: CompressorSettings,
+    pub compressor_enabled: bool,
+    pub limiter_enabled: bool,
     /// `node.name` du device matériel cible ; `None` = suit le sink par défaut.
     pub output_target: Option<String>,
     pub lv2: Lv2Uris,

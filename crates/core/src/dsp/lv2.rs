@@ -61,10 +61,15 @@ fn lv2_node(
 }
 
 /// Node compresseur LV2 (ZamComp mono). Symbols : thr/rat/att/rel.
-pub fn compressor(uris: &Lv2Uris, s: &CompressorSettings) -> ChainNode {
+///
+/// `enabled=false` force `rat=1.0` (ratio 1:1, aucune compression quel que
+/// soit le seuil) : ZamComp n'a pas de port bypass propre, le ratio unitaire
+/// en tient lieu — control à chaud, sans démonter le node.
+pub fn compressor(uris: &Lv2Uris, s: &CompressorSettings, enabled: bool) -> ChainNode {
+    let ratio = if enabled { s.ratio } else { 1.0 };
     let control = json!({
         "thr": s.threshold,
-        "rat": s.ratio,
+        "rat": ratio,
         "att": s.attack,
         "rel": s.release
     });
@@ -79,9 +84,11 @@ pub fn compressor(uris: &Lv2Uris, s: &CompressorSettings) -> ChainNode {
 }
 
 /// Node limiter LV2 (lsp limiter_mono, réglages par défaut = brickwall).
-/// Pas de port audio sidechain → aucun lien annexe requis.
-pub fn limiter(uris: &Lv2Uris) -> ChainNode {
-    lv2_node("limiter", &uris.limiter, "in", "out", json!(null), None)
+/// Pas de port audio sidechain → aucun lien annexe requis. Port standard LSP
+/// `enabled` (0/1) : vrai bypass, pas d'approximation par les paramètres.
+pub fn limiter(uris: &Lv2Uris, enabled: bool) -> ChainNode {
+    let control = json!({ "enabled": if enabled { 1.0 } else { 0.0 } });
+    lv2_node("limiter", &uris.limiter, "in", "out", control, None)
 }
 
 /// Node RNNoise (réduction de bruit micro). Contrôle laissé par défaut.

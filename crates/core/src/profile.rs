@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::error::{CoreError, Result};
@@ -12,10 +13,49 @@ use crate::types::{default_toggles, CompressorSettings, MicSettings, PlaybackSet
 
 const BUILTIN_DIR: &str = "/mnt/projects/timbre/profiles";
 
+/// Dossier de config Timbre (`~/.config/timbre`).
+fn config_dir() -> Result<PathBuf> {
+    let base = dirs::config_dir().ok_or_else(|| CoreError::NotFound("config dir".into()))?;
+    Ok(base.join("timbre"))
+}
+
 /// Dossier des profils utilisateur (`~/.config/timbre/profiles`).
 pub fn user_dir() -> Result<PathBuf> {
-    let base = dirs::config_dir().ok_or_else(|| CoreError::NotFound("config dir".into()))?;
-    Ok(base.join("timbre").join("profiles"))
+    Ok(config_dir()?.join("profiles"))
+}
+
+/// État applicatif persisté entre lancements (hors profil) : dernier profil
+/// actif et device de sortie sélectionné — sans ça, chaque redémarrage du
+/// daemon repart du profil "Default" et d'aucun device (`AppState::default`),
+/// donnant l'impression que rien ne persiste.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AppPersisted {
+    pub last_profile: Option<String>,
+    pub device: Option<String>,
+}
+
+fn app_state_path() -> Result<PathBuf> {
+    Ok(config_dir()?.join("app_state.json"))
+}
+
+/// Charge l'état persisté ; absent/corrompu -> valeurs neutres (best-effort,
+/// ce n'est pas une donnée critique).
+pub fn load_app_state() -> AppPersisted {
+    app_state_path()
+        .ok()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+/// Sauvegarde l'état applicatif (dernier profil + device).
+pub fn save_app_state(state: &AppPersisted) -> Result<()> {
+    let path = app_state_path()?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, serde_json::to_string_pretty(state)?)?;
+    Ok(())
 }
 
 fn builtin_dir() -> PathBuf {

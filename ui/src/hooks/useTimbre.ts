@@ -136,13 +136,21 @@ export function useTimbre(): TimbreController {
     setProfile((prev) => ({ ...prev, mic: { ...prev.mic, eqBands: bands } }));
   }, []);
 
-  // On envoie le jeu complet (source de vérité unique) plutôt qu'une bande isolée :
-  // évite toute désync avec la chaîne du daemon.
+  // index=-1 = ajout/suppression (topologie changée) -> jeu complet, rebuild.
+  // index>=0 = édition d'une bande existante -> control à chaud, sans rebuild
+  // (évite de faire disparaître brièvement le sink, ce qui met en pause les
+  // lecteurs comme Spotify à chaque glisser de bande).
   const commitPlaybackBand = useCallback(
-    (_index: number): void => {
+    (index: number): void => {
+      if (index < 0) {
+        api
+          .setEqBands("playback", profileRef.current.playback.eqBands)
+          .catch((e: unknown) => logger.error("eq bands", e));
+        return;
+      }
       api
-        .setEqBands("playback", profileRef.current.playback.eqBands)
-        .catch((e: unknown) => logger.error("eq bands", e));
+        .setEqBand("playback", index, profileRef.current.playback.eqBands[index])
+        .catch((e: unknown) => logger.error("eq band", e));
     },
     [api],
   );
@@ -169,6 +177,10 @@ export function useTimbre(): TimbreController {
 
   const applyAutoeq = useCallback(
     async (headphone: string): Promise<void> => {
+      const hasCustomBands = profileRef.current.playback.eqBands.length > 0;
+      if (hasCustomBands && !window.confirm("Remplacer les bandes EQ actuelles par la correction AutoEQ ?")) {
+        return;
+      }
       try {
         await api.applyAutoeq(headphone);
         setProfile((prev) => ({

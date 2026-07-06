@@ -14,6 +14,11 @@ pub async fn apply_action(shared: &Shared, action: Action) -> Result<()> {
         Action::Rebuild => rebuild_playback(shared).await,
         Action::RebuildMic => rebuild_mic(shared).await,
         Action::Controls(updates) => {
+            // Attend un éventuel rebuild en cours : sans ça, un control à chaud
+            // peut tomber dans la fenêtre où l'ancien node vient d'être unload
+            // et le nouveau pas encore réenregistré côté PipeWire (échec
+            // silencieux, valeur jamais appliquée avant le prochain rebuild).
+            let _loaded = shared.loaded.lock().await;
             for u in updates {
                 let port = dsp::control_name(&u.node, &u.port);
                 if let Err(e) = pipewire::set_control(SINK_NODE_NAME, &port, u.value).await {

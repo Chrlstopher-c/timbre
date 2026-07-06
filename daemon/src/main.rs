@@ -6,6 +6,7 @@ mod server;
 mod shared;
 
 use shared::Shared;
+use timbre_core::profile;
 use tracing::{error, info};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::{fmt, EnvFilter};
@@ -15,6 +16,7 @@ async fn main() -> anyhow::Result<()> {
     init_tracing();
     info!("démarrage timbred");
     let shared = Shared::new();
+    restore_persisted_state(&shared).await;
 
     // Crée le sink "Timbre Sink" dès le boot (passthrough si rien d'actif) pour qu'il
     // soit sélectionnable comme sortie système en permanence, pas seulement à l'apply.
@@ -22,6 +24,9 @@ async fn main() -> anyhow::Result<()> {
         error!(error = %e, "création du sink Timbre au démarrage échouée");
     } else {
         info!("sink 'Timbre Sink' prêt");
+    }
+    if let Err(e) = exec::rebuild_mic(&shared).await {
+        error!(error = %e, "restauration source micro échouée");
     }
 
     let server = shared.clone();
@@ -39,6 +44,21 @@ async fn main() -> anyhow::Result<()> {
     // recrée, mais un socket résiduel pollue les diagnostics).
     let _ = std::fs::remove_file(timbre_core::socket_path());
     Ok(())
+}
+
+/// Restaure le dernier profil actif + device sélectionné (`app_state.json`),
+/// pour ne pas repartir sur "Default"/aucun device à chaque redémarrage du
+/// daemon (rebuild_playback/rebuild_mic dans `main` appliquent ensuite l'état).
+async fn restore_persisted_state(shared: &Shared) {
+    let persisted = profile::load_app_state();
+    let mut state = shared.state.lock().await;
+    if let Some(name) = &persisted.last_profile {
+        match profile::load_profile(name) {
+            Ok(loaded) => state.profile = loaded,
+            Err(e) => error!(error = %e, %name, "profil persisté introuvable"),
+        }
+    }
+    state.device = persisted.device;
 }
 
 /// Initialise tracing : stderr + fichier `logs/timbred.log` (reset au démarrage).

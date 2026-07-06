@@ -5,6 +5,7 @@ Une ligne par fichier. Exclus : `target/`, `node_modules/`, `dist/`, `.git/`, `s
 ```
 timbre/
 ├── Cargo.toml                      Workspace cargo (core, daemon, src-tauri)
+├── .cargo/config.toml              Désactive le linker lld self-contained (incompatible gcc-libs git/dev)
 ├── CONTRACT.md                     Contrat inter-modules (types wire, protocole socket, commands)
 ├── ARCHITECTURE.md                 Carte des domaines + définition de chaque dossier
 ├── ARBORESCENCE.md                 Ce fichier

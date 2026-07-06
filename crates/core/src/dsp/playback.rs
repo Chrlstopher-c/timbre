@@ -6,6 +6,7 @@ use super::{
     builtin, eq, graph_value, hrtf, link_chain, lv2, sink_args, source_args, BuildOptions,
     ChainNode, FilterChainConfig, MicOptions,
 };
+use crate::types::EqBand;
 
 /// Construit la chaîne playback : graphe HRTF stéréo si HRIR fourni, sinon
 /// chaîne EQ mono auto-dupliquée (+ compresseur/limiter LV2 si fournis).
@@ -38,18 +39,21 @@ fn chain_ports(chain: &[ChainNode]) -> Option<(Vec<String>, Vec<String>)> {
     Some((vec![input], vec![output]))
 }
 
-/// Chaîne mono playback : EQ puis compresseur/limiter LV2 optionnels.
+/// Chaîne mono playback : EQ (bandes existantes, gain neutralisé si `!eq_enabled`)
+/// puis compresseur/limiter LV2 — toujours présents, neutralisés via leurs
+/// controls si désactivés (cf. [`BuildOptions`]).
 fn mono_playback_chain(opts: &BuildOptions) -> Vec<ChainNode> {
-    let mut chain = eq::eq_chain(&opts.eq_bands, "eq_band");
-    if let Some(comp) = &opts.compressor {
-        chain.push(lv2::compressor(&opts.lv2, comp));
-    }
-    if opts.limiter {
-        chain.push(lv2::limiter(&opts.lv2));
-    }
-    if chain.is_empty() {
-        chain.push(builtin::copy_node("passthrough"));
-    }
+    let bands: Vec<EqBand> = if opts.eq_enabled {
+        opts.eq_bands.clone()
+    } else {
+        opts.eq_bands
+            .iter()
+            .map(|b| EqBand { gain: 0.0, ..b.clone() })
+            .collect()
+    };
+    let mut chain = eq::eq_chain(&bands, "eq_band");
+    chain.push(lv2::compressor(&opts.lv2, &opts.compressor, opts.compressor_enabled));
+    chain.push(lv2::limiter(&opts.lv2, opts.limiter_enabled));
     // Un node à sidechain en tête n'aurait pas de source pour l'alimenter :
     // on préfixe un `copy` pour qu'entrée principale et sidechain aient un parent.
     if chain[0].sidechain_port.is_some() {
@@ -102,22 +106,28 @@ mod tests {
     }
 
     #[test]
-    fn empty_chain_uses_passthrough() {
+    fn default_chain_stays_neutral_but_always_present() {
+        // Comp/limiter toujours dans la topologie (toggle = control à chaud,
+        // jamais un rebuild) : neutralisés (ratio 1:1, enabled=0) par défaut.
         let cfg = build(&BuildOptions::default());
-        assert!(cfg.args.contains("copy"));
+        assert!(cfg.args.contains("ZamComp"));
+        assert!(cfg.args.contains("limiter_mono"));
+        assert!(cfg.args.contains("\"rat\":1.0") || cfg.args.contains("\"rat\": 1.0"));
     }
 
     #[test]
     fn stacks_eq_comp_limiter_with_sidechain_symbols() {
         let opts = BuildOptions {
             eq_bands: vec![band()],
-            compressor: Some(crate::types::CompressorSettings {
+            eq_enabled: true,
+            compressor: crate::types::CompressorSettings {
                 threshold: -18.0,
                 ratio: 4.0,
                 attack: 10.0,
                 release: 80.0,
-            }),
-            limiter: true,
+            },
+            compressor_enabled: true,
+            limiter_enabled: true,
             ..Default::default()
         };
         let cfg = build(&opts);
@@ -132,17 +142,9 @@ mod tests {
 
     #[test]
     fn compressor_first_gets_sidechain_source() {
-        let opts = BuildOptions {
-            compressor: Some(crate::types::CompressorSettings {
-                threshold: -18.0,
-                ratio: 4.0,
-                attack: 10.0,
-                release: 80.0,
-            }),
-            ..Default::default()
-        };
-        let cfg = build(&opts);
-        // Sans EQ devant, un node `copy` alimente entrée + sidechain du comp.
+        // Sans bande EQ, le compresseur (toujours présent) est en tête de
+        // chaîne : un node `copy` alimente entrée + sidechain.
+        let cfg = build(&BuildOptions::default());
         assert!(cfg.args.contains("sc_src"));
     }
 
