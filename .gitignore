@@ -1,8 +1,47 @@
-/target
-target/
+# Dependencies
 node_modules/
+.venv/
+.venv*
+venv/
+__pycache__/
+*.pyc
+
+# Build
+target/
 dist/
+build/
+.next/
+*.tsbuildinfo
+*.local
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials*
+
+# Models & heavy binaries
+*.pt
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+*.ckpt
+
+# Runtime
+logs/
 *.log
-logs/*.log
-logs/*.pid
+*.pid
+*.sock
+
+# Databases
+*.db
+*.sqlite*
+
+# OS / editor
 .DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/

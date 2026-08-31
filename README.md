@@ -1,49 +1,47 @@
 # Timbre
 
-Enhancer audio PipeWire pour Arch Linux — remplacement open-source de Razer THX.
+A PipeWire audio enhancer for Linux — an open-source, fully local replacement for Razer THX. Per-headphone EQ correction, binaural HRTF spatialization, and microphone cleanup, all as native PipeWire nodes with real-time toggles that never cut the signal. No cloud dependency: everything runs on the machine.
 
-- **Correction EQ par casque** via les profils AutoEQ (import `ParametricEQ.txt` → biquads).
-- **Spatialisation HRTF** binaurale (convolver + HRIR SADIE II).
-- **Traitement micro** : RNNoise + noise gate.
-- **Profils par use-case**, toggles temps réel sans coupure du signal, opérations async à progression.
+## What it does
 
-Local-first, souverain : aucune dépendance cloud, tout tourne sur ta machine.
+- **Per-headphone EQ** from AutoEQ profiles — import a `ParametricEQ.txt`, get biquad coefficients applied live.
+- **Binaural HRTF spatialization** — a convolver fed with SADIE II HRIR impulse responses.
+- **Microphone processing** — RNNoise suppression plus a noise gate.
+- **Use-case profiles** with real-time toggles and async, progress-reporting operations, so switching never interrupts audio.
 
-## Stack
+## Architecture
 
-| Couche | Techno |
+Timbre is split into a daemon that owns state and a thin desktop client, so the audio graph survives UI restarts.
+
+| Layer | Tech |
 |---|---|
-| UI | React + TypeScript + Tailwind (webview Tauri v2), dark |
-| App desktop | Tauri v2 (Rust) — tray icon, client du daemon |
-| Daemon | `timbred` — Rust async (tokio), owner de l'état PipeWire |
-| Cœur | crate `timbre_core` — AutoEQ, DSP config, wrappers PipeWire |
-| Audio | PipeWire `module-filter-chain` (builtin `bq_*` + `convolver`), LV2 pour compresseur/limiter/RNNoise |
+| UI | React + TypeScript + Tailwind (Tauri v2 webview), dark |
+| Desktop app | Tauri v2 (Rust) — tray icon, daemon client |
+| Daemon | `timbred` — async Rust (tokio), owns the PipeWire state |
+| Core | `timbre_core` crate — AutoEQ parsing, DSP config, PipeWire wrappers |
+| DSP | PipeWire `module-filter-chain` (built-in `bq_*` + `convolver`), LV2 plugins for compressor/limiter/RNNoise |
 
-## Dépendances système (Arch)
+The daemon exposes a Unix socket at `$XDG_RUNTIME_DIR/timbre.sock`; the client and UI talk to it over that socket. Inter-module contract in `CONTRACT.md`, domain map in `ARCHITECTURE.md`.
+
+## System dependencies (Arch)
 
 ```
 pipewire >= 0.3.60   wireplumber   lv2
-zam-plugins          calf-plugins (optionnel)
-rnnoise              # AUR : rnnoise-git / ladspa-rnnoise
+zam-plugins          calf-plugins (optional)
+rnnoise              # AUR: rnnoise-git / ladspa-rnnoise
 ```
-Toolchain : `rustup` (cargo), `bun`.
+Toolchain: `rustup` (cargo), `bun`.
 
-## Lancer
+## Run
 
 ```bash
-./start.sh     # build le daemon, le démarre, lance l'UI (vite :1420) + l'app Tauri
-./stop.sh      # arrête tout + décharge les modules filter-chain
+./start.sh     # builds and starts the daemon, then the UI (vite :1420) and Tauri app
+./stop.sh      # stops everything and unloads the filter-chain modules
 ./restart.sh
 ```
 
-Front seul (UI sans daemon, mock de dev) : `cd ui && bun run dev` → http://localhost:1420
+UI only (mocked, no daemon): `cd ui && bun run dev` → http://localhost:1420
 
-## Ports
+## Status
 
-- `1420` : Vite dev server (webview Tauri)
-- Socket daemon : `$XDG_RUNTIME_DIR/timbre.sock`
-
-## Statut
-
-MVP en construction. Voir `STATE.md` (état courant) et `TODO.md` (reste à faire).
-Contrat inter-modules : `CONTRACT.md`. Architecture : `ARCHITECTURE.md`.
+MVP in progress — see `STATE.md` (current state) and `TODO.md` (remaining work).
